@@ -187,10 +187,8 @@ PY
 
 The command keeps any existing `branch_columns.tsv`; if you already made one, open that file instead of rerunning it.
 
-## Citation, license, and acknowledgments
+## Citation and license
 
 Please cite Wu J. (2026), *SplitAligner: A Gene-Species Tree Reconciliation Framework Using Split-Based Branch Mapping*, [bioRxiv](https://doi.org/10.64898/2026.02.24.707838), and report the software version you used.
 
 SplitAligner and the Fast core are MIT licensed. The license files are included with the source; OpenSSL retains its own license.
-
-I thank Chao Zhang (张超; [@chaoszhang](https://github.com/chaoszhang)) of the School of Life Sciences, Peking University, for his technical help and for sharing his `fastSplitAligner.py` implementation.
