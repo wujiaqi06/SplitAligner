@@ -388,6 +388,8 @@ sub serialize_figtree {
 }
 
 sub serialize_branch_subtree {
+    # Deep valid trees are expected; retain all other warning categories.
+    no warnings 'recursion';
     my ($node) = @_;
     return $node->{label} unless @{$node->{children}};
 
@@ -408,6 +410,7 @@ sub _serialize_node {
 }
 
 sub _serialize_walk {
+    no warnings 'recursion';
     my ($node, $is_root, $decorator) = @_;
     my $body = '';
     if (@{$node->{children}}) {
@@ -418,6 +421,7 @@ sub _serialize_walk {
 }
 
 sub _parse_subtree {
+    no warnings 'recursion';
     my ($state) = @_;
     _skip_ws($state);
     my $ch = _peek($state);

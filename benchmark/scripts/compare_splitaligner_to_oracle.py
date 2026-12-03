@@ -6,33 +6,49 @@ from __future__ import annotations
 import argparse
 import csv
 import math
-import tempfile
+import json
+import unittest
 from pathlib import Path
 
 TOL = 1e-8
 
 
-def read_tsv(path: Path) -> list[dict[str, str]]:
-    with path.open() as handle:
-        return list(csv.DictReader(handle, delimiter="\t"))
-
-
 def read_tsv_with_fields(path: Path) -> tuple[list[str], list[dict[str, str]]]:
-    with path.open() as handle:
-        reader = csv.DictReader(handle, delimiter="\t")
-        rows = list(reader)
-        return reader.fieldnames or [], rows
+    # csv.DictReader silently overwrites duplicate column names. Validate the
+    # physical table before creating dictionaries so no evidence disappears.
+    with path.open(encoding="utf-8", newline="") as handle:
+        reader = csv.reader(handle, delimiter="\t")
+        fields = next(reader, [])
+        require(bool(fields), f"Empty table header: {path}")
+        require(len(fields) == len(set(fields)), f"Duplicate column label in {path}")
+        require(all(fields[1:]), f"Empty data column label in {path}")
+        rows = []
+        for line, values in enumerate(reader, 2):
+            if not values:
+                continue
+            require(len(values) == len(fields),
+                    f"Wrong field count in {path} at line {line}: "
+                    f"expected {len(fields)}, got {len(values)}")
+            rows.append(dict(zip(fields, values)))
+        return fields, rows
+
+
+def read_tsv(path: Path) -> list[dict[str, str]]:
+    return read_tsv_with_fields(path)[1]
 
 
 def read_matrix(path: Path) -> tuple[list[str], dict[str, dict[str, str]]]:
-    with path.open() as handle:
-        reader = csv.DictReader(handle, delimiter="\t")
-        fields = reader.fieldnames or []
-        if not fields:
-            raise ValueError(f"Empty matrix header: {path}")
-        gene_col = fields[0]
-        rows = {row[gene_col]: row for row in reader}
-        return fields[1:], rows
+    fields, records = read_tsv_with_fields(path)
+    require(len(fields) > 1, f"Matrix has no branch columns: {path}")
+    require(bool(records), f"Matrix has no gene rows: {path}")
+    gene_col = fields[0]  # The historical R oracle has a blank first heading.
+    rows = {}
+    for row in records:
+        gene_id = row[gene_col]
+        require(bool(gene_id.strip()), f"Empty gene ID in {path}")
+        require(gene_id not in rows, f"Duplicate gene ID {gene_id!r} in {path}")
+        rows[gene_id] = row
+    return fields[1:], rows
 
 
 def parse_finite_numeric(value: str) -> float | None:
@@ -62,7 +78,7 @@ def status(value: str) -> str:
 
 
 def write_tsv(path: Path, rows: list[dict[str, str]], fieldnames: list[str]) -> None:
-    with path.open("w", newline="") as handle:
+    with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, delimiter="\t", fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(rows)
@@ -83,6 +99,8 @@ def load_crosswalk(path: Path) -> dict[str, str]:
             continue
         require(b not in mapping, f"Duplicate SplitAligner branch in crosswalk: {b}")
         require(unrooted and unrooted != "-", f"Missing benchmark_unrooted branch for {b} in crosswalk")
+        require(unrooted not in mapping.values(),
+                f"Duplicate benchmark_unrooted branch in crosswalk: {unrooted}")
         mapping[b] = unrooted
     return mapping
 
@@ -141,8 +159,10 @@ def summarize_primitive_integrity(
 
 
 def map_composite_column(column: str, branch_map: dict[str, str]) -> tuple[str, ...]:
+    parts = column.split("|")
+    require(len(parts) == len(set(parts)), f"Duplicate member in composite column {column}")
     members = []
-    for part in column.split("|"):
+    for part in parts:
         require(part in branch_map, f"Composite column {column} contains unmapped SplitAligner branch {part}")
         members.append(branch_map[part])
     return tuple(sorted(members))
@@ -246,146 +266,186 @@ def compare_primitive_cells(
     }
 
 
+def resolve_fusion_view(perl_dir: Path, requested: str) -> str:
+    manifest_path = perl_dir / "benchmark.run_manifest.json"
+    declared = None
+    if manifest_path.exists():
+        with manifest_path.open(encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        require(isinstance(manifest, dict),
+                f"Manifest root must be a JSON object in {manifest_path}")
+        fusion_matrix = manifest.get("fusion_matrix")
+        require(isinstance(fusion_matrix, dict),
+                f"fusion_matrix must be a JSON object in {manifest_path}")
+        declared = fusion_matrix.get("view")
+        require(isinstance(declared, str) and declared in {"whole", "direct"},
+                f"Missing or unsupported fusion view in {manifest_path}: {declared!r}")
+    if requested == "auto":
+        return declared or "legacy"
+    require(requested in {"whole", "direct", "legacy"}, f"Invalid fusion view: {requested}")
+    require(declared is None or declared == requested,
+            f"Requested fusion view {requested} disagrees with manifest view {declared}")
+    return requested
+
+
+def oracle_components(oracle_dir: Path):
+    columns, matrix = read_matrix(oracle_dir / "benchmark.table.txt")
+    fields, groups = read_tsv_with_fields(oracle_dir / "oracle_fusion_groups.tsv")
+    member_fields = [field for field in fields if field.endswith("_members")]
+    require(len(member_fields) == 1, "Expected exactly one *_members column in oracle_fusion_groups.tsv")
+    member_field = member_fields[0]
+    required = {"gene_id", "step_id", "merge_group_id", "expected_fused_length", "group_size"}
+    require(required <= set(fields), "Missing required oracle fusion fields")
+    components = {gene: {} for gene in matrix}
+    metadata = {}
+    catalog = set()
+    group_ids = set()
+    for gene, row in matrix.items():
+        for branch in columns:
+            value = row[branch]
+            number = parse_finite_numeric(value)
+            if number is not None:
+                components[gene][(branch,)] = number
+            elif value in {"NA", "NA_topo"}:
+                # A separate component exists but has no available measurement.
+                components[gene][(branch,)] = None
+            else:
+                require(value in {"NA_struct", "NA_fuse"},
+                        f"Invalid oracle primitive value for {gene}/{branch}: {value!r}")
+    for row in groups:
+        gene = row["gene_id"]
+        require(gene in matrix, f"Oracle fusion gene {gene!r} is absent from the primitive oracle")
+        raw_members = row[member_field].split("|")
+        members = tuple(sorted(raw_members))
+        require(len(members) >= 2 and len(members) == len(set(members)),
+                f"Empty, singleton or duplicate member in oracle fusion {gene}/{row[member_field]}")
+        require(set(members) <= set(columns), f"Unknown oracle fusion member in {gene}/{members}")
+        require(row["group_size"] == str(len(members)), f"Oracle group_size disagrees for {gene}/{members}")
+        group_id = (gene, row["merge_group_id"])
+        require(bool(row["merge_group_id"]) and group_id not in group_ids,
+                f"Duplicate or empty oracle merge-group ID {group_id}")
+        group_ids.add(group_id)
+        require((gene, members) not in metadata, f"Duplicate oracle fusion members for {gene}/{members}")
+        require(all(matrix[gene][member] == "NA_fuse" for member in members),
+                f"Oracle fusion members must have NA_fuse primitive states: {gene}/{members}")
+        existing_members = {member for component in components[gene] for member in component}
+        require(not existing_members.intersection(members), f"Overlapping oracle components for {gene}/{members}")
+        value = row["expected_fused_length"]
+        number = parse_finite_numeric(value)
+        require(number is not None or value in {"NA", "NA_fuse_topo"},
+                f"Invalid oracle fused length for {gene}/{members}: {value!r}")
+        components[gene][members] = number
+        metadata[gene, members] = row
+        catalog.add(members)
+    for gene, row in matrix.items():
+        covered = {member for component in components[gene] for member in component}
+        expected = {branch for branch in columns if row[branch] != "NA_struct"}
+        require(covered == expected, f"Oracle components do not cover all surviving members for {gene}")
+    return columns, matrix, components, metadata, catalog, member_field
+
+
+def expected_composite(target, components, view):
+    """Use each complete current oracle component once, never observed values."""
+    target_set = set(target)
+    selected = [(members, value) for members, value in components.items()
+                if set(members) <= target_set]
+    covered = {member for members, _ in selected for member in members}
+    if covered != target_set:
+        return None, "unavailable", selected
+    if len(selected) == 1:
+        return selected[0][1], "single_edge_lookup", selected
+    if view == "direct":
+        return None, "direct_only", selected
+    if view == "legacy" and any(len(members) != 1 for members, _ in selected):
+        return None, "legacy_excludes_fused_components", selected
+    if any(value is None for _, value in selected):
+        return None, "component_length_unavailable", selected
+    # The small graph-oracle lengths are rounded decimal fixtures. Compare the
+    # mathematical component sum at the established absolute tolerance.
+    try:
+        total = math.fsum(value for _, value in selected)
+    except OverflowError:
+        return None, "nonfinite_sum", selected
+    return (total if math.isfinite(total) else None), "selected_component_edge_sum", selected
+
+
 def compare_fusion_groups(
     oracle_dir: Path,
     perl_dir: Path,
     branch_map: dict[str, str],
     audit_dir: Path,
+    fusion_view: str = "auto",
 ) -> dict[str, object]:
-    oracle_path = oracle_dir / "oracle_fusion_groups.tsv"
-    require(oracle_path.exists(), f"Missing oracle fusion group table: {oracle_path}")
-    oracle_fields, oracle_groups = read_tsv_with_fields(oracle_path)
-
+    view = resolve_fusion_view(perl_dir, fusion_view)
+    oracle_cols, oracle, components, metadata, catalog, member_col = oracle_components(oracle_dir)
     fused_cols, fused_matrix = read_matrix(perl_dir / "benchmark.matrix_with_fuse.txt")
-    composite_cols = [col for col in fused_cols if "|" in col]
-    composite_members = {col: map_composite_column(col, branch_map) for col in composite_cols}
+    require(set(fused_matrix) == set(oracle),
+            "Gene IDs in benchmark.matrix_with_fuse.txt differ from the oracle")
+    primitive_cols = [column for column in fused_cols if "|" not in column]
+    require(set(primitive_cols) == set(branch_map),
+            "Primitive columns in benchmark.matrix_with_fuse.txt differ from the crosswalk")
+    require(set(branch_map.values()) == set(oracle_cols), "Crosswalk does not cover the primitive oracle")
+    by_members = {}
+    for column in fused_cols:
+        if "|" not in column:
+            continue
+        members = map_composite_column(column, branch_map)
+        require(members not in by_members, f"Duplicate composite coordinate via reordered aliases: {column}")
+        by_members[members] = column
+    # Validate the primitive block too. Otherwise corrupt raw primitives could
+    # manufacture their own apparently consistent synthetic composite sum.
+    for gene, row in fused_matrix.items():
+        for column in primitive_cols:
+            expected = parse_finite_numeric(oracle[gene][branch_map[column]])
+            observed = parse_finite_numeric(row[column])
+            require((expected is not None and observed is not None and abs(expected - observed) < TOL)
+                    or (expected is None and row[column] == "NA"),
+                    f"Raw primitive value disagrees with oracle at {gene}/{column}: {row[column]!r}")
 
-    member_col = next((key for key in oracle_fields if key.endswith("_members")), None)
-    require(member_col is not None, "Could not find *_members column in oracle_fusion_groups.tsv")
-
-    expected_by_gene: dict[str, list[dict[str, str]]] = {}
-    expected_member_sets_by_gene: dict[str, set[tuple[str, ...]]] = {}
-    for row in oracle_groups:
-        expected_by_gene.setdefault(row["gene_id"], []).append(row)
-        expected_member_sets_by_gene.setdefault(row["gene_id"], set()).add(
-            tuple(sorted(row[member_col].split("|")))
-        )
-
-    full_rows: list[dict[str, str]] = []
-    diff_rows: list[dict[str, str]] = []
-
-    for gene_id, rows in expected_by_gene.items():
-        require(gene_id in fused_matrix, f"Gene {gene_id} missing from benchmark.matrix_with_fuse.txt")
-        fused_row = fused_matrix[gene_id]
-        for row in rows:
-            members = tuple(sorted(row[member_col].split("|")))
-            expected_len = parse_finite_numeric(row["expected_fused_length"])
-            candidate_cols = [col for col, mapped in composite_members.items() if mapped == members]
-            numeric_candidates = [
-                (col, parse_finite_numeric(fused_row[col]))
-                for col in candidate_cols
-                if parse_finite_numeric(fused_row[col]) is not None
-            ]
-
-            if not candidate_cols:
+    full_rows = []
+    diff_rows = []
+    for gene in sorted(oracle):
+        for members in sorted(catalog | set(by_members)):
+            column = by_members.get(members, "")
+            value = fused_matrix[gene].get(column, "") if column else ""
+            expected, mode, selected = expected_composite(members, components[gene], view)
+            observed = parse_finite_numeric(value)
+            if members not in catalog:
+                artifact = "unexpected_fusion_pattern"
+            elif not column:
                 artifact = "missing_fused_column"
-                observed_col = ""
-                observed_value = ""
-            elif not numeric_candidates:
+            elif expected is None:
+                artifact = "match" if value == "NA" else "unexpected_fused_value"
+            elif observed is None:
                 artifact = "fused_column_not_numeric"
-                observed_col = candidate_cols[0]
-                observed_value = fused_row[observed_col]
             else:
-                matched = None
-                for col, val in numeric_candidates:
-                    if expected_len is not None and val is not None and abs(val - expected_len) < TOL:
-                        matched = (col, val)
-                        break
-                if matched is None:
-                    observed_col = numeric_candidates[0][0]
-                    observed_value = fused_row[observed_col]
-                    artifact = "fused_length_mismatch"
-                else:
-                    observed_col = matched[0]
-                    observed_value = fused_row[observed_col]
-                    artifact = "match"
-
-            out_row = {
-                "gene_id": gene_id,
-                "step_id": row["step_id"],
-                "merge_group_id": row["merge_group_id"],
+                artifact = "match" if abs(expected - observed) < TOL else "fused_length_mismatch"
+            group = metadata.get((gene, members), {})
+            row = {
+                "gene_id": gene,
+                "step_id": group.get("step_id", ""),
+                "merge_group_id": group.get("merge_group_id", ""),
                 member_col: "|".join(members),
-                "group_size": row["group_size"],
-                "expected_fused_length": row["expected_fused_length"],
-                "splitaligner_composite_column": observed_col,
-                "splitaligner_value": observed_value,
+                "group_size": str(len(members)),
+                "expected_fused_length": "NA" if expected is None else format(expected, ".17g"),
+                "splitaligner_composite_column": column,
+                "splitaligner_value": value,
                 "artifact_type": artifact,
+                "fusion_view": view,
+                "construction_mode": mode,
+                "component_members": ";".join("|".join(part) for part, _ in sorted(selected)),
             }
-            full_rows.append(out_row)
+            full_rows.append(row)
             if artifact != "match":
-                diff_rows.append(out_row)
-
-    for gene_id, fused_row in fused_matrix.items():
-        expected_member_sets = expected_member_sets_by_gene.get(gene_id, set())
-        for col in composite_cols:
-            numeric_value = parse_finite_numeric(fused_row[col])
-            if numeric_value is None:
-                continue
-            mapped_members = composite_members[col]
-            primitive_values = [parse_finite_numeric(fused_row.get(member, "")) for member in col.split("|")]
-            if all(value is not None for value in primitive_values):
-                synthetic_sum = sum(value for value in primitive_values if value is not None)
-                artifact = (
-                    "synthetic_composite_match"
-                    if abs(numeric_value - synthetic_sum) < TOL
-                    else "synthetic_composite_length_mismatch"
-                )
-                out_row = {
-                    "gene_id": gene_id,
-                    "step_id": "",
-                    "merge_group_id": "",
-                    member_col: "|".join(mapped_members),
-                    "group_size": str(len(mapped_members)),
-                    "expected_fused_length": "",
-                    "splitaligner_composite_column": col,
-                    "splitaligner_value": fused_row[col],
-                    "artifact_type": artifact,
-                }
-                full_rows.append(out_row)
-                if artifact != "synthetic_composite_match":
-                    diff_rows.append(out_row)
-                continue
-            if mapped_members in expected_member_sets:
-                continue
-            out_row = {
-                "gene_id": gene_id,
-                "step_id": "",
-                "merge_group_id": "",
-                member_col: "|".join(mapped_members),
-                "group_size": str(len(mapped_members)),
-                "expected_fused_length": "",
-                "splitaligner_composite_column": col,
-                "splitaligner_value": fused_row[col],
-                "artifact_type": "unexpected_active_fused_column",
-            }
-            full_rows.append(out_row)
-            diff_rows.append(out_row)
-
-    fieldnames = [
-        "gene_id",
-        "step_id",
-        "merge_group_id",
-        member_col,
-        "group_size",
-        "expected_fused_length",
-        "splitaligner_composite_column",
-        "splitaligner_value",
-        "artifact_type",
-    ]
-    write_tsv(audit_dir / "fusion_groups.full.tsv", full_rows, fieldnames)
-    write_tsv(audit_dir / "fusion_groups.diff.tsv", diff_rows, fieldnames)
+                diff_rows.append(row)
+    fields = ["gene_id", "step_id", "merge_group_id", member_col, "group_size",
+              "expected_fused_length", "splitaligner_composite_column", "splitaligner_value",
+              "artifact_type", "fusion_view", "construction_mode", "component_members"]
+    write_tsv(audit_dir / "fusion_groups.full.tsv", full_rows, fields)
+    write_tsv(audit_dir / "fusion_groups.diff.tsv", diff_rows, fields)
     return {
-        "pass": len(diff_rows) == 0,
+        "pass": not diff_rows,
+        "fusion_view": view,
         "rows_checked": len(full_rows),
         "unexpected_mismatches": len(diff_rows),
         "full_table_path": str(audit_dir / "fusion_groups.full.tsv"),
@@ -394,148 +454,9 @@ def compare_fusion_groups(
 
 
 def run_self_tests() -> None:
-    require(status("NaN") == "other", "NaN must not be classified as observed")
-    require(status("Inf") == "other", "Inf must not be classified as observed")
-    require(status("-Inf") == "other", "-Inf must not be classified as observed")
-    require(status("1.0") == "observed", "Finite numeric values must be classified as observed")
-    require(status("NA_fuse") == "NA_fuse", "NA_fuse state detection must be preserved")
-
-    with tempfile.TemporaryDirectory() as tmpdir_name:
-        tmpdir = Path(tmpdir_name)
-        oracle_dir = tmpdir / "oracle"
-        perl_dir = tmpdir / "perl"
-        audit_dir = tmpdir / "audit"
-        oracle_dir.mkdir()
-        perl_dir.mkdir()
-        audit_dir.mkdir()
-
-        (oracle_dir / "benchmark.table.txt").write_text(
-            "gene_id\tN_12\nmid_step0\t0.5\n"
-        )
-        (perl_dir / "benchmark_fix.fix.na_classified.txt").write_text(
-            "gene_id\tB14\tB99\nmid_step0\t0.5\t0.7\n"
-        )
-        branch_map = {"B14": "N_12"}
-        primitive = compare_primitive_cells(oracle_dir, perl_dir, branch_map, audit_dir)
-        require(not primitive["pass"], "Missing mapping branch must FAIL, not PASS")
-        require(
-            primitive["unmapped_split_cols"] == ["B99"],
-            "Missing mapping branch should be reported explicitly",
-        )
-
-        (oracle_dir / "benchmark.table.txt").write_text(
-            "gene_id\tU1\tU2\ng1\t0.1\t0.2\n"
-        )
-        (perl_dir / "benchmark_fix.fix.na_classified.txt").write_text(
-            "gene_id\tB1\ng1\t0.1\n"
-        )
-        branch_map_missing = {"B1": "U1", "B2": "U2"}
-        primitive = compare_primitive_cells(oracle_dir, perl_dir, branch_map_missing, audit_dir)
-        require(
-            not primitive["pass"],
-            "Missing expected SplitAligner branch column must FAIL",
-        )
-        require(
-            primitive["missing_splitaligner_branches"] == ["B2"],
-            "Missing expected SplitAligner branch should be reported explicitly",
-        )
-
-        (oracle_dir / "oracle_fusion_groups.tsv").write_text(
-            "gene_id\tstep_id\tmerge_group_id\texpected_fused_length\tgroup_size\tbenchmark_unrooted_members\n"
-        )
-        (perl_dir / "benchmark.matrix_with_fuse.txt").write_text(
-            "gene_id\tB14\nmid_step0\t0.5\n"
-        )
-        (perl_dir / "benchmark_fix.fix.na_classified.txt").write_text(
-            "gene_id\tB14\nmid_step0\t0.5\n"
-        )
-        fusion = compare_fusion_groups(oracle_dir, perl_dir, branch_map, audit_dir)
-        require(fusion["pass"], "Empty oracle fusion table with no active numeric composite columns should PASS")
-        require(fusion["rows_checked"] == 0, "Empty oracle fusion table should report zero checked fusion rows")
-
-        (perl_dir / "benchmark.matrix_with_fuse.txt").write_text(
-            "gene_id\tB14\tB99\tB14|B99\nmid_step0\t0.4\t0.5\t1.0\n"
-        )
-        (perl_dir / "benchmark_fix.fix.na_classified.txt").write_text(
-            "gene_id\tB14\tB99\nmid_step0\t0.4\t0.5\n"
-        )
-        branch_map_extra = {"B14": "N_12", "B99": "N_99"}
-        fusion = compare_fusion_groups(oracle_dir, perl_dir, branch_map_extra, audit_dir)
-        require(
-            not fusion["pass"],
-            "Synthetic composite length mismatch should FAIL",
-        )
-
-        (perl_dir / "benchmark.matrix_with_fuse.txt").write_text(
-            "gene_id\tB14\tB99\tB14|B99\nmid_step0\tNA\tNA\t0.9\n"
-        )
-        (perl_dir / "benchmark_fix.fix.na_classified.txt").write_text(
-            "gene_id\tB14\tB99\nmid_step0\tNA\tNA\n"
-        )
-        fusion = compare_fusion_groups(oracle_dir, perl_dir, branch_map_extra, audit_dir)
-        require(
-            not fusion["pass"],
-            "Unexpected active fused column should FAIL when primitive members are nonnumeric",
-        )
-
-        (oracle_dir / "oracle_fusion_groups.tsv").write_text(
-            "gene_id\tstep_id\tmerge_group_id\texpected_fused_length\tgroup_size\tbenchmark_unrooted_members\n"
-            "mid_step0\t0\tMG01\t0.6\t2\tU1|U2\n"
-        )
-        (perl_dir / "benchmark.matrix_with_fuse.txt").write_text(
-            "gene_id\tB1|B2\tB1|B3\tB1\tB2\tB3\nmid_step0\t0.6\t0.4\t0.1\t0.5\t0.3\n"
-        )
-        (perl_dir / "benchmark_fix.fix.na_classified.txt").write_text(
-            "gene_id\tB1\tB2\tB3\nmid_step0\t0.1\t0.2\t0.3\n"
-        )
-        branch_map_fusion = {"B1": "U1", "B2": "U2", "B3": "U3"}
-        fusion = compare_fusion_groups(oracle_dir, perl_dir, branch_map_fusion, audit_dir)
-        require(
-            fusion["pass"],
-            "Synthetic composite values with correct primitive sums should PASS",
-        )
-
-        (oracle_dir / "oracle_fusion_groups.tsv").write_text(
-            "gene_id\tstep_id\tmerge_group_id\texpected_fused_length\tgroup_size\tbenchmark_unrooted_members\n"
-        )
-        (perl_dir / "benchmark.matrix_with_fuse.txt").write_text(
-            "gene_id\tB1\tB3\tB1|B3\nmid_step0\t0.1\t0.3\t0.4\n"
-        )
-        (perl_dir / "benchmark_fix.fix.na_classified.txt").write_text(
-            "gene_id\tB1\tB3\nmid_step0\t0.1\t0.3\n"
-        )
-        branch_map_synthetic = {"B1": "U1", "B3": "U3"}
-        fusion = compare_fusion_groups(oracle_dir, perl_dir, branch_map_synthetic, audit_dir)
-        require(
-            fusion["pass"],
-            "Synthetic composite with exact primitive sum should PASS",
-        )
-
-        (perl_dir / "benchmark.matrix_with_fuse.txt").write_text(
-            "gene_id\tB1\tB3\tB1|B3\nmid_step0\t0.1\t0.3\t0.9\n"
-        )
-        fusion = compare_fusion_groups(oracle_dir, perl_dir, branch_map_synthetic, audit_dir)
-        require(
-            not fusion["pass"],
-            "Synthetic composite with incorrect primitive sum should FAIL",
-        )
-
-        (perl_dir / "benchmark.matrix_with_fuse.txt").write_text(
-            "gene_id\tB1\tB2\tB1|B2\nmid_step0\tNA\tNA\t0.6\n"
-        )
-        (perl_dir / "benchmark_fix.fix.na_classified.txt").write_text(
-            "gene_id\tB1\tB2\nmid_step0\tNA_fuse\tNA_fuse\n"
-        )
-        (oracle_dir / "oracle_fusion_groups.tsv").write_text(
-            "gene_id\tstep_id\tmerge_group_id\texpected_fused_length\tgroup_size\tbenchmark_unrooted_members\n"
-            "mid_step0\t0\tMG01\t0.6\t2\tU1|U2\n"
-        )
-        branch_map_active = {"B1": "U1", "B2": "U2"}
-        fusion = compare_fusion_groups(oracle_dir, perl_dir, branch_map_active, audit_dir)
-        require(
-            fusion["pass"],
-            "Oracle-expected active fused coordinate with nonnumeric primitive members should PASS",
-        )
+    import test_compare_splitaligner_to_oracle
+    suite = unittest.defaultTestLoader.loadTestsFromModule(test_compare_splitaligner_to_oracle)
+    require(unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful(), "Comparator regressions failed")
 
 
 def main() -> None:
@@ -544,6 +465,8 @@ def main() -> None:
     parser.add_argument("--perl-dir", help="splitaligner_perl directory")
     parser.add_argument("--crosswalk", help="branch label map TSV")
     parser.add_argument("--audit-dir", help="output audit directory")
+    parser.add_argument("--fusion-view", choices=("auto", "whole", "direct", "legacy"), default="auto",
+                        help="auto reads benchmark.run_manifest.json; no manifest means the archived legacy rule")
     parser.add_argument("--self-test", action="store_true", help="run built-in regression checks and exit")
     args = parser.parse_args()
 
@@ -561,15 +484,27 @@ def main() -> None:
     crosswalk = Path(args.crosswalk)
     audit_dir = Path(args.audit_dir)
     audit_dir.mkdir(parents=True, exist_ok=True)
+    # Invalidate an earlier result before any input-dependent code runs. Only a
+    # fully completed comparison below may replace this with PASS.
+    (audit_dir / "pass_fail_summary.txt").write_text(
+        "Status: FAIL\nAudit incomplete: comparison has not completed.\n", encoding="utf-8")
 
-    branch_map = load_crosswalk(crosswalk)
-    primitive = compare_primitive_cells(oracle_dir, perl_dir, branch_map, audit_dir)
-    fusion = compare_fusion_groups(oracle_dir, perl_dir, branch_map, audit_dir)
+    try:
+        branch_map = load_crosswalk(crosswalk)
+        primitive = compare_primitive_cells(oracle_dir, perl_dir, branch_map, audit_dir)
+        fusion = compare_fusion_groups(oracle_dir, perl_dir, branch_map, audit_dir, args.fusion_view)
+    except (ValueError, OSError) as error:
+        # A rejected input must not leave a previous PASS summary in this audit
+        # directory. Comparison tables, if any, are not a completed audit.
+        (audit_dir / "pass_fail_summary.txt").write_text(
+            f"Status: FAIL\nInput validation error: {error}\n", encoding="utf-8")
+        raise SystemExit(f"Input validation error: {error}") from error
 
     status_flag = "PASS" if primitive["pass"] and fusion["pass"] else "FAIL"
     summary_lines = [
         f"Status: {status_flag}",
         f"Primitive cell audit: {'PASS' if primitive['pass'] else 'FAIL'}",
+        f"Fusion view: {fusion['fusion_view']}",
         f"Fusion group audit: {'PASS' if fusion['pass'] else 'FAIL'}",
         f"Shared genes: {primitive['shared_genes']}",
         f"Mapped branches: {primitive['mapped_branches']}",

@@ -1,0 +1,79 @@
+{
+  "E1_fix_missing_length": {
+    "species.nwk": "((A,B),C,(D,(E,F)));\n",
+    "fix.nwk": "g1((A:0.1,B:0.1):0.2,C:0.1,(D:0.1,(E:0.1,F:0.1):0.15):0.1);\ng2((A:0.1,B:0.1):0.15,C:0.1,(D:0.1,(E:0.1,F:0.1)):0.1);\ng3((A:0.1,B:0.1):0.18,C:0.1,(D:0.1,(E:0.1,F:0.1)):0.1);\n",
+    "free.nwk": "g1((A:0.1,B:0.1):0.31,C:0.1,(D:0.1,(E:0.1,F:0.1):0.17):0.2);\ng2((A:0.1,B:0.1):0.26,C:0.1,(D:0.1,(E:0.1,F:0.1):0.09):0.2);\ng3((A:0.1,B:0.1):0.12,C:0.1,(E:0.1,(D:0.1,F:0.1):0.23):0.2);\n",
+    "error": "FIX recovered singleton has no finite branch length",
+    "error_gene": "g2"
+  },
+  "E2_fix_not_fixed": {
+    "species.nwk": "((A,B),C,(D,(E,F)));\n",
+    "fix.nwk": "g1((A:0.1,B:0.1):0.2,C:0.1,(D:0.1,(E:0.1,F:0.1):0.15):0.1);\ng3((A:0.1,B:0.1):0.12,C:0.1,(E:0.1,(D:0.1,F:0.1):0.23):0.2);\n",
+    "free.nwk": "g1((A:0.1,B:0.1):0.31,C:0.1,(D:0.1,(E:0.1,F:0.1):0.17):0.2);\ng3((A:0.1,B:0.1):0.12,C:0.1,(E:0.1,(D:0.1,F:0.1):0.23):0.2);\n",
+    "error": "FIX does not display",
+    "error_gene": "g3"
+  },
+  "E3_free_without_lengths": {
+    "species.nwk": "((A,B),C,(D,(E,F)));\n",
+    "fix.nwk": "g1((A:0.1,B:0.1):0.2,C:0.1,(D:0.1,(E:0.1,F:0.1):0.15):0.1);\ng2((A:0.1,B:0.1):0.15,C:0.1,(D:0.1,(E:0.1,F:0.1):0.3):0.1);\ng3((A:0.1,B:0.1):0.18,C:0.1,(D:0.1,(E:0.1,F:0.1):0.3):0.1);\n",
+    "free.nwk": "g1((A,B),C,(D,(E,F)));\ng2((A,B),C,(D,(E,F)));\ng3((A,B),C,(E,(D,F)));\n",
+    "error": "FREE recovered singleton has no finite branch length",
+    "error_gene": "g1"
+  },
+  "E6_taxa_mismatch": {
+    "species.nwk": "((A,B),C,(D,(E,F)));\n",
+    "fix.nwk": "g1((A:0.1,B:0.1):0.2,C:0.1,(D:0.1,(E:0.1,F:0.1):0.15):0.1);\ng2((A:0.1,B:0.1):0.15,C:0.1,(D:0.1,(E:0.1,F:0.1):0.3):0.1);\n",
+    "free.nwk": "g1((A:0.1,B:0.1):0.31,(D:0.1,(E:0.1,F:0.1):0.17):0.2);\ng2((A:0.1,B:0.1):0.26,C:0.1,(D:0.1,(E:0.1,F:0.1):0.09):0.2);\n",
+    "error": "Retained taxa differ",
+    "error_gene": "g1"
+  },
+  "F1_FIX_unrecovered_fusion": {
+    "species.nwk": "((a,b),x,(c,d));\n",
+    "fix.nwk": "g((a:1,c:2):3,b:4,d:5);\n",
+    "free.nwk": "g((a:1,b:2):3,c:4,d:5);\n",
+    "error": "FIX does not display",
+    "error_gene": "g"
+  },
+  "F1_recovered_fused_missing_length": {
+    "species.nwk": "((a,b),x,(c,d));\n",
+    "fix.nwk": "g((a:1,b:2),c:4,d:5);\n",
+    "free.nwk": "g((a:1,b:2):3,c:4,d:5);\n",
+    "error": null
+  },
+  "F1_valid_zero_lengths": {
+    "species.nwk": "((a,b),x,(c,d));\n",
+    "fix.nwk": "g((a:0,b:0):0,c:0,d:0);\n",
+    "free.nwk": "g((a:0,b:0):0,c:0,d:0);\n",
+    "error": null
+  },
+  "F2_six_species": {
+    "species.nwk": "((A,B),C,(D,(E,F)));\n",
+    "free.nwk": "g1((A:0.1,B:0.1):0.31,D:0.1,(E:0.1,F:0.1):0.17);\ng2((A:0.1,B:0.1):0.26,E:0.1,(D:0.1,F:0.1):0.09);\ng3((A:0.1,D:0.1):0.12,B:0.1,(E:0.1,F:0.1):0.23);\n",
+    "fix.nwk": "g1((A:0.1,B:0.1):0.2,(D:0.1,(E:0.1,F:0.1):0.15):0.1);\ng2((A:0.1,B:0.1):0.15,(D:0.1,(E:0.1,F:0.1):0.12):0.1);\ng3((A:0.1,B:0.1):0.18,(D:0.1,(E:0.1,F:0.1):0.2):0.1);\n",
+    "error": null
+  },
+  "F1_FREE_recovered_fused_missing_length": {
+    "species.nwk": "((a,b),x,(c,d));\n",
+    "fix.nwk": "g((a:1,b:2):3,c:4,d:5);\n",
+    "free.nwk": "g((a:1,b:2),c:4,d:5);\n",
+    "error": null
+  },
+  "F2_genuine_zero": {
+    "species.nwk": "((A,B),C,(D,(E,F)));\n",
+    "fix.nwk": "g((A:1,B:1):1,C:1,(D:1,(E:1,F:1):1):1);\n",
+    "free.nwk": "g((A:1,B:1):1,C:1,(E:1,(D:1,F:1):1):1);\n",
+    "error": null
+  },
+  "F2_duplicate_display_root": {
+    "species.nwk": "((A,B),(C,D));\n",
+    "fix.nwk": "g(A:1,C:2);\n",
+    "free.nwk": "g(A:3,C:4);\n",
+    "error": null
+  },
+  "F2_duplicate_display_root_positive": {
+    "species.nwk": "((A,B),(C,D));\n",
+    "fix.nwk": "g((A:1,B:2):3,(C:4,D:5):6);\n",
+    "free.nwk": "g((A:1,B:2):3,(C:4,D:5):6);\n",
+    "error": null
+  }
+}

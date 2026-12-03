@@ -129,8 +129,16 @@ class FusionMatrix(unittest.TestCase):
         out = self.run_cli("no_groups", rows=self.rows.splitlines()[0] + b"\n")
         self.assertEqual((out/"fusion_matrix.tsv").read_text(), "gene_id\nseparate\n")
         self.assertEqual((out/"fusion_cells.jsonl").read_bytes(), b"")
-        empty = self.run_cli("empty", rows=b"")
-        self.assertEqual((empty/"fusion_matrix.tsv").read_text(), "gene_id\n")
+        # A valid record with no fusion groups is supported; zero gene records
+        # indicate an empty input, not a successfully constructed panel.
+        path = self.root / "empty.tsv"
+        path.write_bytes(b"")
+        empty = self.root / "empty"
+        result = subprocess.run([CLI, "--reference", str(self.ref), "--genes", str(path),
+                                 "--out", str(empty)], capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No non-empty gene-tree records found", result.stderr)
+        self.assertFalse(empty.exists())
 
 
 if __name__ == "__main__":

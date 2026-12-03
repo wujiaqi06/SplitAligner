@@ -63,4 +63,7 @@ The six fusion-member cells are B7 and B9 in each of the three genes.
 In `final.support_b.txt`, all three fixed trees supply a length for B8, and
 two free trees do. Its support is therefore 2/3 (66.7%). B3, B7 and B9 each
 have a zero denominator because no gene can be evaluated individually for that branch.
-Perl prints zero in the support column for those rows.
+Their support and discordance percentages are `NA`, and the internal branches
+receive no Support annotation in the Newick output. This differs from a real
+zero numerator with a positive denominator, which is numeric zero. Earlier
+releases printed zero for zero-denominator rows as well.

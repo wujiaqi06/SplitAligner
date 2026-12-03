@@ -34,6 +34,119 @@ class InputContract(unittest.TestCase):
         self.assertEqual((entry["bytes"], entry["sha256"]),
                          (len(data), hashlib.sha256(data).hexdigest()))
 
+    def check_record_failure(self, data, line, gene_id, cause, *, prefix=False, truth=False):
+        args = self.args("-", truth=truth)
+        if prefix:
+            args += ["--gene-format", "prefix-newick"]
+        result = subprocess.run(args, input=data, capture_output=True, timeout=10)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.out.exists())
+        stage, = self.root.glob("." + self.out.name + ".staging.*")
+        failure = json.loads((stage / "FAILED.json").read_bytes())
+        self.assertEqual(failure["status"], "FAILED")
+        identity = json.dumps(gene_id, ensure_ascii=False) if gene_id is not None else "<unavailable>"
+        self.assertIn(f'input "-", line {line}, gene {identity}: ', failure["error"])
+        self.assertIn(cause, failure["error"])
+        self.assertEqual(result.stderr.decode("utf-8"),
+                         "SplitAlignerFast: " + failure["error"] + "\n")
+        self.assertFalse((stage / "manifest.json").exists())
+
+    def test_unknown_taxon_on_first_physical_line(self):
+        self.check_record_failure(b"first_gene\t(A:1,Q:2);\n", 1, "first_gene", "unknown taxon: Q")
+
+    def test_physical_lines_include_bom_blanks_and_newick_comments(self):
+        rows = (codecs.BOM_UTF8 + b"\r\nfirst_gene\t[before](A:1,B:2)[after];\r\n"
+                b" \t\r\nsecond_gene\t(A:1,Q:2);")
+        self.check_record_failure(rows, 4, "second_gene", "unknown taxon: Q")
+
+    def test_quoted_unicode_gene_id_and_parser_cause_survive_json(self):
+        name = 'gene "quoted" \\ `tick` \u57fa\u56e0'
+        self.check_record_failure(name.encode() + b"\t(A:1,B:2)\n", 1, name,
+                                  "missing Newick semicolon")
+
+    def test_invalid_id_and_missing_separator_have_distinct_context(self):
+        cases = [(b"bad\x01id\t" + TREE, "bad\x01id", "control character in gene ID"),
+                 (b"\t" + TREE, "", "invalid gene ID"),
+                 (b"no-separator", None, "gene line does not match explicit gene format"),
+                 # Standalone comments were never accepted as gene records.
+                 (b"# comment", None, "gene line does not match explicit gene format")]
+        for i, (row, gene, cause) in enumerate(cases):
+            with self.subTest(row=row):
+                self.out = self.root / f"invalid-{i}"
+                self.check_record_failure(b"\n" + row, 2, gene, cause)
+
+    def test_prefix_numeric_failure_keeps_record_context(self):
+        self.check_record_failure(b"first(A:1,B:2);\n\noverflow(A:1e999,B:2);\n",
+                                  3, "overflow", "numeric range: 1e999", prefix=True)
+
+    def test_duplicate_id_names_the_failing_record(self):
+        self.check_record_failure(b"same\t" + TREE + b"\n\nsame\t" + TREE,
+                                  3, "same", "duplicate gene ID: same")
+
+    def test_prefix_trims_only_outer_ascii_whitespace(self):
+        cases = [(b"g1 ", "g1"), (b" \tg 1\t\v\f ", "g 1"),
+                 (" \u3000gene\u3000 ".encode(), "\u3000gene\u3000")]
+        for i, (prefix, expected) in enumerate(cases):
+            with self.subTest(prefix=prefix):
+                self.out = self.root / f"prefix-{i}"
+                rows = prefix + TREE + b"\r\n"
+                result = subprocess.run(self.args("-") + ["--gene-format", "prefix-newick"],
+                                        input=rows, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                for filename in ("matrix.tsv", "raw_states.tsv"):
+                    self.assertEqual((self.out / filename).read_text(encoding="utf-8")
+                                     .splitlines()[1].split("\t")[0], expected)
+                self.assertEqual((self.out / "genes.tsv").read_text(encoding="utf-8")
+                                 .splitlines()[1].split("\t")[1], expected)
+                manifest = json.loads((self.out / "manifest.json").read_bytes())
+                self.check_digest(manifest["inputs"][1], rows)
+
+    def test_prefix_trim_rejects_empty_and_duplicate_ids(self):
+        cases = [(b" \t" + TREE, 1, "", "invalid gene ID"),
+                 (b"same" + TREE + b"\n same \t" + TREE,
+                  2, "same", "duplicate gene ID: same"),
+                 (b" gene id \t(A:1,Q:2);", 1, "gene id", "unknown taxon: Q"),
+                 (b" gene\tid " + TREE, 1, "gene\tid", "control character in gene ID")]
+        for i, (rows, line, gene, cause) in enumerate(cases):
+            with self.subTest(rows=rows):
+                self.out = self.root / f"invalid-prefix-{i}"
+                self.check_record_failure(rows, line, gene, cause, prefix=True)
+
+    def test_tsv_preserves_outer_spaces_as_identity(self):
+        rows = b"gene\t" + TREE + b"\n gene \t" + TREE + b"\n"
+        result = subprocess.run(self.args("-"), input=rows, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        ids = [line.split("\t")[0] for line in
+               (self.out / "matrix.tsv").read_text(encoding="utf-8").splitlines()[1:]]
+        self.assertEqual(ids, ["gene", " gene "])
+
+    def test_empty_and_blank_inputs_fail_before_publication(self):
+        for truth in (False, True):
+            for i, rows in enumerate((b"", b"\n\n", codecs.BOM_UTF8 + b"\r\n \t\v\f\r\n")):
+                with self.subTest(truth=truth, rows=rows):
+                    self.out = self.root / f"empty-{truth}-{i}"
+                    result = subprocess.run(self.args("-", truth=truth), input=rows,
+                                            capture_output=True, timeout=10)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(self.out.exists())
+                    stage, = self.root.glob("." + self.out.name + ".staging.*")
+                    failure = json.loads((stage / "FAILED.json").read_bytes())
+                    kind = "taxa" if truth else "gene-tree"
+                    self.assertEqual(failure["status"], "FAILED")
+                    self.assertEqual(failure["error"], f'No non-empty {kind} records found in input "-"')
+                    self.assertEqual(result.stderr.decode(), "SplitAlignerFast: " + failure["error"] + "\n")
+                    self.assertFalse((stage / "manifest.json").exists())
+
+    def test_truth_gene_with_no_retained_taxa_is_still_a_record(self):
+        result = subprocess.run(self.args("-", truth=True), input=b"gene\n",
+                                capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads((self.out / "manifest.json").read_bytes())["gene_count"], 1)
+
+    def test_truth_taxon_error_names_its_record(self):
+        self.check_record_failure(b"first\tA\tB\n\nsecond\tA\tQ\n",
+                                  3, "second", "unknown taxon: Q", truth=True)
+
     def start_fifo(self, executable=None):
         if os.name == "nt":
             self.skipTest("POSIX FIFO/replacement probe; native publication covered by platform tests")

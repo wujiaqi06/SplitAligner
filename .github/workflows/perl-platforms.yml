@@ -39,6 +39,15 @@ jobs:
           perl tests/compact_publication/run.pl "$publication_parent/perl-publication"
           python tests/windows_platform/smoke.py --work-dir "$RUNNER_TEMP/perl-smoke"
           python tests/compact_diagnostics/run.py --work-dir "$RUNNER_TEMP/perl-diagnostics"
+      - name: Paired Support and oracle boundary regressions
+        if: runner.os != 'Windows'
+        env:
+          LC_ALL: C
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          prove -v tests/newick_recursion_regression/run.pl
+          python tests/paired_finalize_contract/run.py --work-dir "$RUNNER_TEMP/perl-paired-contract"
+          python benchmark/scripts/test_compare_splitaligner_to_oracle.py
       - name: Native Windows checks
         if: runner.os == 'Windows'
         shell: pwsh

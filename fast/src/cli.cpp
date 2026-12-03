@@ -154,13 +154,21 @@ static int run(const Options&o){
  }
  phase["serialize_write"]+=elapsed(tick);
  safplatform::LineInput input(truth?o.taxa:o.genes);std::unordered_set<std::string>geneids,emitted;std::unordered_map<std::string,std::shared_ptr<Coverage>>cache;std::deque<std::string>fifo;size_t count=0,cache_hits=0,cache_misses=0;std::string line;
- bool first_line=true;
+ bool first_line=true;size_t physical_line=0;
  for(;;){tick=Clock::now();if(!input.next(line)){phase["parse"]+=elapsed(tick);break;}
+ ++physical_line;
  // getline removes LF when present. Keep CR, blank lines, and a possible BOM in the raw-input digest.
  rows_hash.add(line.data(),line.size());
  if(input.had_newline())rows_hash.add("\n",1);
  if(first_line){strip_initial_bom(line);first_line=false;}
- if(blank(line)){phase["parse"]+=elapsed(tick);continue;}if(!line.empty()&&line.back()=='\r')line.pop_back();std::string id;Tree tree;std::vector<int64_t>parent,taxon;std::vector<uint64_t>mask(ri.n_words,0);
+ if(blank(line)){phase["parse"]+=elapsed(tick);continue;}if(!line.empty()&&line.back()=='\r')line.pop_back();std::string id;bool id_available=false;
+ try {
+ // Capture even an invalid ID before validation, but do not invent an ID for
+ // a record that lacks its explicit format separator. JSON quoting makes
+ // quotes, controls and backslashes unambiguous in both stderr and FAILED.json.
+ const auto separator=line.find(truth?'\t':o.format=="prefix-newick"?'(':'\t');
+ if(truth||separator!=std::string::npos){id=line.substr(0,separator);if(!truth&&o.format=="prefix-newick")id=prefix_gene_id(std::move(id));id_available=true;}
+ Tree tree;std::vector<int64_t>parent,taxon;std::vector<uint64_t>mask(ri.n_words,0);
  if(truth){size_t split=line.find('\t');id=line.substr(0,split);identity(id,"gene ID");if(split!=std::string::npos){size_t pos=split+1;if(pos==line.size())throw std::runtime_error("empty truth taxon");while(pos<line.size()){size_t end=line.find('\t',pos);std::string name=line.substr(pos,end==std::string::npos?end:end-pos);identity(name,"taxon");auto it=ids.find(name);if(it==ids.end())throw std::runtime_error("unknown taxon: "+name);size_t t=it->second;if(mask[t/64]&(uint64_t(1)<<(t%64)))throw std::runtime_error("duplicate truth taxon");mask[t/64]|=uint64_t(1)<<(t%64);if(end==std::string::npos)break;pos=end+1;if(pos==line.size())throw std::runtime_error("empty truth taxon");}}}
  else{auto pair=gene_line(line,o.format=="prefix-newick");id=std::move(pair.first);tree=Parser(pair.second).parse();arrays(tree,ids,parent,taxon,mask);}
  if(!geneids.insert(id).second)throw std::runtime_error("duplicate gene ID: "+id);phase["parse"]+=elapsed(tick);tick=Clock::now();std::string key=bits_hex(mask);std::shared_ptr<Coverage>cov;auto found=cache.find(key);if(found!=cache.end()){cov=found->second;++cache_hits;}else{cov=prepare_cov(ref.get(),mask,ri.n_axes);if(cache.size()==64){cache.erase(fifo.front());fifo.pop_front();}cache[key]=cov;fifo.push_back(key);++cache_misses;}phase["coverage_prepare"]+=elapsed(tick);
@@ -200,8 +208,13 @@ static int run(const Options&o){
  if(write_unmatched){auto&u=w.get("unmatched.jsonl");auto before=u.tellp();if(before<0)throw std::runtime_error("unmatched offset unavailable");for(size_t g:absent){u<<'{';base(u);u<<",\"direction\":\"reference_absent\",\"split_hex\":"<<json(cov->groups[g].hex)<<",\"projection_id\":"<<g<<",\"members\":";array(u,cov->groups[g].members);u<<",\"gene_edge_id\":null,\"source_nodes\":[],\"value\":null,\"numeric_available\":false}\n";}for(size_t e:unmatched){u<<'{';base(u);u<<",\"direction\":\"gene_unmatched\",\"split_hex\":"<<json(edges[e].hex)<<",\"projection_id\":null,\"members\":[],\"gene_edge_id\":"<<e<<",\"source_nodes\":";array(u,edges[e].sources);u<<',';value_json(u,edgevalues,e);u<<"}\n";}auto after=u.tellp();if(after<before)throw std::runtime_error("unmatched offset invalid");w.get("unmatched.index.tsv")<<count<<'\t'<<id<<'\t'<<cov->id<<'\t'<<uint64_t(before)<<'\t'<<uint64_t(after-before)<<'\t'<<absent.size()<<'\t'<<unmatched.size()<<"\tOK\n";}
  }
  phase["serialize_write"]+=elapsed(tick);++count;
+ }catch(const std::exception&e){
+  throw std::runtime_error("input "+json(truth?o.taxa:o.genes)+", line "+std::to_string(physical_line)+
+                           ", gene "+(id_available?json(id):"<unavailable>")+": "+e.what());
+ }
  }
  input.finish(o.inject=="read");
+ if(count==0)throw std::runtime_error(std::string("No non-empty ")+(truth?"taxa":"gene-tree")+" records found in input "+json(truth?o.taxa:o.genes));
  tick=Clock::now();
  if(fusion)fusion->finish(w.get("fusion_matrix.tsv"),w.get("fusion_cells.jsonl"),o.fusion_view=="direct");
  if(support)write_support(w,support.get(),reference,axes,terminal);

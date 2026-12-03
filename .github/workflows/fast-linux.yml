@@ -6,10 +6,12 @@ on:
     tags: ['fast-v*', 'v2.*']
     paths:
       - 'fast/**'
+      - 'tests/raw_state_contract/**'
       - '.github/workflows/fast-linux.yml'
   pull_request:
     paths:
       - 'fast/**'
+      - 'tests/raw_state_contract/**'
       - '.github/workflows/fast-linux.yml'
   workflow_dispatch:
 
@@ -52,6 +54,11 @@ jobs:
         run: |
           cmake --install "$RUNNER_TEMP/saf-build" --prefix "$RUNNER_TEMP/saf-install"
           python3 fast/examples/quickstart.py "$RUNNER_TEMP/saf-install/bin/saf" "$RUNNER_TEMP/quartet-output"
+      - name: Compare Perl and Fast raw-state contracts
+        env:
+          LC_ALL: C
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 tests/raw_state_contract/run.py --fast "$RUNNER_TEMP/saf-build/saf" --work-dir "$RUNNER_TEMP/raw-state-contract"
 
   windows:
     name: Windows x64 UCRT64 GCC
