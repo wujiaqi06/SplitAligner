@@ -116,6 +116,12 @@ contains reference fusion patterns even if they were never directly recovered.
 Changing whole/direct view does not change the primitive truth or group
 recovery evidence.
 
+The Perl raw letters are not the same interchange schema as Fast's
+`raw_states.tsv`: an unrecovered fusion is U here and F in Fast, while both
+keep `NA_fuse` on its original members. See the [raw-state crosswalk and
+cross-implementation regression](raw-state-contracts.md) before consuming
+these sidecars across engines.
+
 ## Audit an original gene
 
 ```sh

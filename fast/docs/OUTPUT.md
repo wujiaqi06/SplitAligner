@@ -13,6 +13,8 @@
 
 Numeric availability is independent of topology. A matched edge with missing source lengths retains state D and an unavailable value. Root-node length is ignored. Two edges incident to a binary representation root can contribute to the same unrooted branch. U records absence of an exact match, including in a multifurcation.
 
+These letters are not interchangeable with Perl's `SplitAligner-primitive-state-v1` sidecar. In particular, Perl retains U for an unrecovered fusion while Fast keeps F; Perl's separate primitive truth still says `NA_fuse`. Compare membership and recovery separately using the [cross-engine raw-state contract](../../docs/raw-state-contracts.md).
+
 | Scope | What to read |
 | --- | --- |
 | matrix | Reference context, gene index, raw states, original and shared fused-group numeric matrices, fusion-cell provenance, support table and annotated tree. |

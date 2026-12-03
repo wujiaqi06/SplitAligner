@@ -49,7 +49,7 @@ try {
     }
     Run-Logged -Program $pythonPath -Arguments @("--version") -Log "python-version.log"
     $configure = @("-S",$source,"-B",$build,"-G",$Generator,"-DCMAKE_BUILD_TYPE=Release",
-        "-DSAF_BUILD_COMMIT=fast-v0.2.0-rc.3","-DSAF_REQUIRE_PYTHON_TESTS=ON","-DPython3_EXECUTABLE=$pythonPath")
+        "-DSAF_BUILD_COMMIT=fast-v0.2.0-rc.4","-DSAF_REQUIRE_PYTHON_TESTS=ON","-DPython3_EXECUTABLE=$pythonPath")
     if ($Generator -like "Visual Studio*") { $configure += @("-A","x64") }
     if ($OpenSSLRoot) {
         $configure += "-DOPENSSL_ROOT_DIR=$OpenSSLRoot"

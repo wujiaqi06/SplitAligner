@@ -34,6 +34,7 @@
 use strict;
 use warnings;
 use Getopt::Long;
+use POSIX qw(isfinite);
 use File::Basename qw(basename);
 use File::Spec;
 use FindBin qw($RealBin);
@@ -179,6 +180,11 @@ my %free_state_index = map { $free_state->{axis}[$_] => $_ } 0 .. $#{$free_state
 my $fix_truth = defined $fix_truth_path ? read_projection_truth($fix_truth_path, $fix_state) : undef;
 my $free_truth = defined $free_truth_path ? read_projection_truth($free_truth_path, $free_state) : undef;
 my %shared = map { $_ => 1 } @shared_genes;
+# Paired numeric Support requires comparable reference restrictions and finite
+# measurements for the independently recovered branches. Validate the whole
+# shared panel before any classified/group/accounting output is opened.
+validate_paired_evidence(\@shared_genes, \@fix_primitive_branches,
+    $fix_state, $free_state, $fix_matrix, $free_matrix);
 validate_projected_groups($fix_groups_path, $fix_truth, $fix_state, \%shared) if defined $fix_groups_path;
 if (defined $free_groups_path) {
     my $counts = validate_projected_groups($free_groups_path, $free_truth, $free_state, \%shared, "$out_prefix.free.projected_groups.tsv");
@@ -239,6 +245,41 @@ if (defined $species_tree_path && $species_tree_path ne '') {
         out_support       => $out_support,
         species_tree_path => $species_tree_path,
     );
+}
+
+# A recovered fused group need not have a length for primitive-branch Support:
+# its members are not independent numeric evidence in either paired matrix.
+# Missing singleton lengths, in contrast, would change the numerator or the
+# denominator and must not silently masquerade as topology nonrecovery.
+sub validate_paired_evidence {
+    my ($genes, $axis, $fix_state, $free_state, $fix_matrix, $free_matrix) = @_;
+    my %fix_index = map { $fix_matrix->{branches}[$_] => $_ } 0 .. $#{$fix_matrix->{branches}};
+    my %free_index = map { $free_matrix->{branches}[$_] => $_ } 0 .. $#{$free_matrix->{branches}};
+    for my $gene (@{$genes}) {
+        my $fix_codes = $fix_state->{rows}{$gene};
+        my $free_codes = $free_state->{rows}{$gene};
+        # The complete primitive axis contains every terminal split. With at
+        # least two retained taxa, its S mask identifies the retained taxon set.
+        for my $i (0 .. $#{$axis}) {
+            next if ($fix_codes->[$i] eq 'S') == ($free_codes->[$i] eq 'S');
+            die "[ERROR][Paired finalize gene '$gene' branch $axis->[$i]] Retained taxa differ between FIX and FREE (structural states $fix_codes->[$i]/$free_codes->[$i]). Use the same retained taxa for each paired gene.\n";
+        }
+        for my $i (0 .. $#{$axis}) {
+            die "[ERROR][Paired finalize gene '$gene' branch $axis->[$i]] FIX does not display the restricted reference topology (raw U). Every surviving reference component, including a fused group, must be recovered in FIX.\n"
+                if $fix_codes->[$i] eq 'U';
+        }
+        for my $side (['FIX', $fix_codes, $fix_matrix, \%fix_index],
+                      ['FREE', $free_codes, $free_matrix, \%free_index]) {
+            my ($role, $codes, $matrix, $index) = @{$side};
+            for my $i (0 .. $#{$axis}) {
+                next unless $codes->[$i] eq 'D';
+                my $branch = $axis->[$i];
+                my $value = $matrix->{rows}{$gene}[ $index->{$branch} ];
+                next if is_numeric_value($value) && isfinite(0 + $value);
+                die "[ERROR][Paired finalize gene '$gene' branch $branch] $role recovered singleton has no finite branch length. Paired numeric finalization requires finite lengths for raw D cells; matrix mode remains available for topology-only input.\n";
+            }
+        }
+    }
 }
 
 # A group can be observed without a length. A joint diagnosis belongs to
@@ -358,10 +399,12 @@ sub write_support_outputs {
         my $s = $stats_ref->{$b} || {};
         my $n_fix_non_na  = $s->{n_fix_non_na}  || 0;
         my $n_free_non_na = $s->{n_free_non_na} || 0;
-        my $support       = $n_fix_non_na > 0 ? (100 * $n_free_non_na / $n_fix_non_na) : 0;
-        my $discordance   = $n_fix_non_na > 0 ? (100 - $support) : 0;
+        my $support       = $n_fix_non_na > 0 ? (100 * $n_free_non_na / $n_fix_non_na) : undef;
+        my $discordance   = defined($support) ? (100 - $support) : undef;
 
-        $support_value_for{$b} = sprintf('%.10f', $support);
+        # Zero eligible measurements is undefined, unlike genuine 0/n support.
+        # An absent label is also propagated to duplicate display-root aliases.
+        $support_value_for{$b} = sprintf('%.10f', $support) if defined $support;
 
         push @support_lines, join(
             "\t",
@@ -370,8 +413,8 @@ sub write_support_outputs {
             $s->{n_shared_genes} || 0,
             $n_fix_non_na,
             $n_free_non_na,
-            sprintf('%.10f', $support),
-            sprintf('%.10f', $discordance),
+            defined($support) ? sprintf('%.10f', $support) : 'NA',
+            defined($discordance) ? sprintf('%.10f', $discordance) : 'NA',
         );
     }
 
@@ -482,7 +525,7 @@ sub standardize_support_tree {
 
 sub support_label {
     my ($branch_id, $support_ref) = @_;
-    my $support = exists $support_ref->{$branch_id} ? $support_ref->{$branch_id} : '0.0000000000';
+    my $support = exists $support_ref->{$branch_id} ? $support_ref->{$branch_id} : '';
     return $support;
 }
 

@@ -135,5 +135,13 @@ public:explicit Parser(const std::string&text):s(text){}Tree parse(){if(!utf8(s)
 inline std::vector<std::string> leaves(const Tree&t){std::vector<std::string> n;for(auto&v:t.nodes)if(v.children.empty())n.push_back(v.label);std::sort(n.begin(),n.end(),[](const std::string&a,const std::string&b){return std::lexicographical_compare(a.begin(),a.end(),b.begin(),b.end(),[](char x,char y){return (unsigned char)x<(unsigned char)y;});});if(std::adjacent_find(n.begin(),n.end())!=n.end())throw std::runtime_error("duplicate taxon");return n;}
 inline void arrays(const Tree&t,const std::map<std::string,size_t>&ids,std::vector<int64_t>&parent,std::vector<int64_t>&taxon,std::vector<uint64_t>&mask){parent.resize(t.nodes.size());taxon.assign(t.nodes.size(),-1);mask.assign((ids.size()+63)/64,0);for(size_t i=0;i<t.nodes.size();++i){parent[i]=t.nodes[i].parent;if(t.nodes[i].children.empty()){auto it=ids.find(t.nodes[i].label);if(it==ids.end())throw std::runtime_error("unknown taxon: "+t.nodes[i].label);size_t id=it->second;if(mask[id/64]&(uint64_t(1)<<(id%64)))throw std::runtime_error("duplicate taxon");mask[id/64]|=uint64_t(1)<<(id%64);taxon[i]=(int64_t)id;}}}
 inline void lengths(const Tree&t,std::vector<double>&values,std::vector<uint8_t>&valid){values.assign(t.nodes.size(),0);valid.assign(t.nodes.size(),0);for(size_t i=0;i<t.nodes.size();++i)if(i!=t.root&&t.nodes[i].has_length&&!missing(t.nodes[i].length)){values[i]=number(t.nodes[i].length);valid[i]=1;}}
-inline std::pair<std::string,std::string> gene_line(std::string line,bool prefix){if(!line.empty()&&line.back()=='\r')line.pop_back();size_t p=line.find(prefix?'(':'\t');if(p==std::string::npos)throw std::runtime_error("gene line does not match explicit gene format");std::string id=line.substr(0,p);identity(id,"gene ID");return {id,line.substr(p+(prefix?0:1))};}
+inline std::string prefix_gene_id(std::string id) {
+ // Prefix records use surrounding ASCII whitespace as a separator, as in
+ // the Perl input format. TSV IDs retain their exact bytes instead.
+ size_t first=0,last=id.size();
+ while(first<last&&space(id[first]))++first;
+ while(last>first&&space(id[last-1]))--last;
+ return id.substr(first,last-first);
+}
+inline std::pair<std::string,std::string> gene_line(std::string line,bool prefix){if(!line.empty()&&line.back()=='\r')line.pop_back();size_t p=line.find(prefix?'(':'\t');if(p==std::string::npos)throw std::runtime_error("gene line does not match explicit gene format");std::string id=line.substr(0,p);if(prefix)id=prefix_gene_id(std::move(id));identity(id,"gene ID");return {id,line.substr(p+(prefix?0:1))};}
 }

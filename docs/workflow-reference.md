@@ -333,7 +333,14 @@ SplitAligner runs in two major stages.
 4. Write the shared genes’ free-group outcomes. A group without a matching split gets `NA_fuse_topo` once.
 5. Optionally compute branch-wise `Support` and write an annotated species tree
 
-The paired numeric matrix can still contain residual `NA`, for example when a mapped singleton has no branch length or a fixed primitive lacks evidence required for the paired `NA_topo` call. Legacy matrix runs lack the new group evidence; rerun `matrix` from trees to obtain the group diagnosis.
+The standalone matrix stage can represent a recovered singleton without a
+length, but paired finalization rejects that input and rejects a FIX component
+that is not recovered. Missing group lengths or unavailable composite
+constructions can still have no numerical value; this does not erase their
+reference or recovery states. Historical finalized artifacts may contain
+residual primitive `NA` from inputs that the current paired preflight rejects.
+Legacy matrix runs also lack the new group evidence; rerun `matrix` from trees
+to obtain the group diagnosis.
 
 Before classification begins, `finalize` locates the FREE and FIX run manifests and requires their complete ordered canonical ledgers to match. A missing manifest, matrix-hash mismatch, ledger mismatch, or mismatched Support tree is fatal before final outputs are created.
 
@@ -440,13 +447,29 @@ Main outputs:
 
 The final classification step is defined only for genes shared between the fixed-topology and free-topology inputs. If no shared genes are found, SplitAligner stops with an error.
 
+For each shared gene, paired finalization requires the same retained taxa on
+both sides, a FIX tree that displays the restricted reference topology, and a
+finite value for every recovered singleton (state D) on either side. It rejects
+violations with the gene and branch identified. This prevents an incomplete
+length record or an invalid pair from silently changing the Support numerator
+or denominator. The matrix step still accepts a displayed split without a
+length and records its recovery separately from numeric availability; such a
+singleton is not eligible input to the paired numeric finalization workflow.
+
 `finalize` has no implicit legacy/header-only fallback. By default it locates `<label>.run_manifest.json` beside each `<label>.matrix_with_fuse.txt`, verifies the run manifest and its bound primitive-state sidecar (new runs use v4 with two additional graph tables; v3 inputs retain legacy fusion behavior), verifies matrix and state hashes, validates row/column identity, and compares the exact ordered canonical coordinate mapping. Matching textual headers such as `B1...Bn` are not sufficient when those aliases bind to different splits. Earlier v2 matrix runs must be regenerated before finalization.
 
 When `--species_tree` is provided, SplitAligner also computes a branch-wise concordance score, `Support(b)`, on the species-tree backbone. In the current implementation, `Support(b)` is defined on genes shared between the fixed-topology and free-topology inputs as:
 
 `Support(b) = 100 * [number of numeric free-topology entries for branch b] / [number of numeric fixed-topology entries for branch b]`
 
-For each shared gene, first exclude members of a verified free-side `NA_fuse_topo` group from both counts, including when the two input trees retain different taxa. On the remaining entries, count finite primitive lengths on their respective sides. A v3 free matrix has no projected-group ledger and follows its historical numeric counts. `NA`, `NA_fuse`, `NA_struct`, `NA_topo`, `NaN`, `Inf`, and empty strings are not counted. The output column names `n_fix_non_na` and `n_free_non_na` are retained for compatibility, but they currently count numeric branch evidence rather than generic non-NA strings.
+For each shared gene, first exclude members of a verified free-side `NA_fuse_topo` group from both counts. On the remaining entries, count finite primitive lengths on their respective sides. A v3 free matrix has no projected-group ledger and follows its historical numeric counts, subject to the same paired-input checks. `NA`, `NA_fuse`, `NA_struct`, `NA_topo`, `NaN`, `Inf`, and empty strings are not counted. The output column names `n_fix_non_na` and `n_free_non_na` are retained for compatibility, but they count numeric branch evidence rather than generic non-NA strings.
+
+When the denominator is zero, both percentages are `NA` and the corresponding
+internal-node Support label is omitted from the Newick output. A genuine zero
+numerator with a positive denominator still produces numeric zero. Earlier
+releases wrote zero for both situations; do not interpret that historical
+zero-denominator placeholder as measured zero support. See
+[paired finalization](paired-finalize-contract.md) for the input boundary.
 
 ### `--mode finalize_fix`
 
@@ -538,7 +561,7 @@ Accepted examples:
 
 ### Gene trees
 
-Supply gene trees with branch lengths for numerical output. A matched split with an omitted length still counts as recovered. An explicit zero contributes zero. For an unavailable length, inspect the primitive truth record together with the original gene tree. Perl rejects literal `:NA`, `:NaN` and `:Inf` tokens.
+Supply gene trees with branch lengths for numerical output. At the matrix stage, a matched split with an omitted length still counts as recovered. An explicit zero contributes zero. For an unavailable length, inspect the primitive truth record together with the original gene tree. Paired `finalize` requires finite recovered-singleton values as described above; it does not substitute topology-only counts for its numeric Support definition. Perl rejects literal `:NA`, `:NaN` and `:Inf` tokens.
 
 - Format: Newick, one record per line
 - Each line begins with a gene identifier followed immediately by a tree

@@ -10,9 +10,9 @@ import tempfile
 
 CONTROLLER = Path(__file__).resolve().parents[2] / "SplitAligner.pl"
 FIGURE4 = {
-    "g1": "((A,B):0.31,D,(E,F):0.17);",
-    "g2": "((A,B):0.26,E,(D,F));",
-    "g3": "((A,D),B,(E,F):0.23);",
+    "g1": "((A:1,B:1):0.31,D:1,(E:1,F:1):0.17);",
+    "g2": "((A:1,B:1):0.26,E:1,(D:1,F:1):1);",
+    "g3": "((A:1,D:1):1,B:1,(E:1,F:1):0.23);",
 }
 SPLIT = "A..B||D..E..F"
 
@@ -31,12 +31,14 @@ def table(path):
 
 def run(d):
     (d / "ref.nwk").write_text("((A,B),C,(D,(E,F)));\n")
-    genes = {**FIGURE4, "zero": "((A,B):0,D,(E,F));",
-             "no_length": "((A,B),D,(E,F));", "star": "(A,B,D,E,F);",
-             "pooled": "((A,B):1,(D,(E,F)):2);", "mixed_root": "((A,B):1,(D,(E,F)));",
-             "unique_topo": "((A,D),(B,C),(E,F));"}
+    # Missing lengths below are confined to fused observations; all recovered
+    # singleton measurements remain finite for paired numeric finalization.
+    genes = {**FIGURE4, "zero": "((A:1,B:1):0,D:1,(E:1,F:1):1);",
+             "no_length": "((A:1,B:1),D:1,(E:1,F:1):1);", "star": "(A:1,B:1,D:1,E:1,F:1);",
+             "pooled": "((A:1,B:1):1,(D:1,(E:1,F:1):1):2);", "mixed_root": "((A:1,B:1):1,(D:1,(E:1,F:1):1));",
+             "unique_topo": "((A:1,D:1):1,(B:1,C:1):1,(E:1,F:1):1);"}
     fixed = {gene: FIGURE4["g1"] for gene in genes}
-    fixed["unique_topo"] = "((A,B):1,C,(D,(E,F)));"
+    fixed["unique_topo"] = "((A:1,B:1):1,C:1,(D:1,(E:1,F:1):1):1);"
     # The program must obtain the free/fixed role from the paired CLI arguments.
     for label, input_genes in [("alpha", {**genes, "free_only": FIGURE4["g3"]}), ("beta", fixed)]:
         path = d / (label + ".nwk")
@@ -112,7 +114,7 @@ def run(d):
     assert not (d / "incomplete.finalize_manifest.json").exists()
 
 
-def support_with_different_masks(d):
+def reject_different_masks(d):
     ref = "((A:1,B:1):1,C:1,(D:1,(E:1,F:1):1):1);"
     (d / "species.nwk").write_text(ref + "\n")
     # 'joint' loses C and the fused AB|DEF split. 'singleton' keeps every
@@ -123,26 +125,15 @@ def support_with_different_masks(d):
         path = d / (role + ".nwk")
         path.write_text("".join(g + tree + "\n" for g, tree in trees.items()))
         cli(d, "--mode", "matrix", "--species", "species.nwk", "--gene", path.name, "--label", role)
-    cli(d, "--mode", "finalize", "--free", "free.matrix_with_fuse.txt", "--fix", "fix.matrix_with_fuse.txt",
-        "--species_tree", "species_tree.forSplit.nwk", "--final_label", "pair")
-    group, = table(d / "pair.free.projected_groups.tsv")
-    assert (group["gene"], group["status"]) == ("joint", "NA_fuse_topo")
-    support = {r["branch_id"]: r for r in table(d / "pair.support_b.txt")}
-    def counts(branch):
-        row = support[branch]
-        return tuple(int(row[key]) for key in ("n_free_non_na", "n_fix_non_na", "n_shared_genes"))
-    members = group["members"].split("|")
-    assert len(members) == 2 and all(counts(m) == (1, 1, 2) for m in members)
-    # The singleton miss contributes to the denominator, while the same
-    # reference branch remains an ordinary displayed singleton in 'joint'.
-    by_gene = {r["gene"]: r for r in table(d / "pair.free.na_classified.txt")}
-    absent, = (b for b, value in by_gene["singleton"].items() if value == "NA_topo")
-    assert float(by_gene["joint"][absent]) == 1 and counts(absent) == (1, 2, 2)
+    result = cli(d, "--mode", "finalize", "--free", "free.matrix_with_fuse.txt", "--fix", "fix.matrix_with_fuse.txt",
+                 "--species_tree", "species_tree.forSplit.nwk", "--final_label", "pair", ok=False)
+    assert "Retained taxa differ" in result.stderr and "gene 'joint'" in result.stderr
+    assert not list(d.glob("pair.*"))
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         run(Path(tmp))
     with tempfile.TemporaryDirectory() as tmp:
-        support_with_different_masks(Path(tmp))
+        reject_different_masks(Path(tmp))
     print("PASS: paired projected groups, member truth, numeric availability, legacy and damaged inputs")

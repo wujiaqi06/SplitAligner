@@ -1,3 +1,9 @@
+# SplitAlignerFast 0.2.0-rc.4
+
+`--gene-format prefix-newick` now removes surrounding ASCII whitespace from gene IDs, matching the usual Perl prefix input convention. This intentionally changes the earlier Fast prefix contract that retained those spaces. Interior spaces and UTF-8 characters are retained; TSV IDs still retain their exact bytes. IDs that become empty or duplicate after prefix trimming are rejected. Empty or all-blank gene and truth-taxa inputs now fail before an output directory is published. A truth record containing a valid gene ID and no retained taxa remains valid.
+
+Gene-record errors now include the gene ID and physical input line number while preserving the original cause. This release also includes the copy-and-run installation guide and the supplied seven-gene mammal example. The numerical core and C ABI 2 are unchanged.
+
 # SplitAlignerFast 0.2.0-rc.3
 
 The command-line interface now builds natively on macOS as well as Linux. The macOS adapter resolves and hashes its executable before reading inputs, publishes output directories with atomic no-replace rename, and uses the native locale and shared-library interfaces. The bitset core and numerical construction algorithms are unchanged. The source supports Linux, macOS and a bounded native Windows GCC/MinGW target. Binary distributions and their dependency requirements are documented separately.
