@@ -4,7 +4,7 @@
 
 **Make a gene-by-branch length table from your species tree and gene trees.**
 
-Start with [**SplitAlignerFast**](#run-with-splitalignerfast) below: install, run the supplied sample, then replace the input and output paths. The **Perl workflow** follows on this same page. If you work in R, [Use SplitAlignerR](https://github.com/wujiaqi06/SplitAlignerR#installation).
+Start with [**SplitAlignerFast**](#run-with-splitalignerfast) below: install, run the supplied sample, then replace the input and output paths. The [**Perl workflow**](#perl-run-the-complete-paired-workflow) follows on this same page. If you work in R, [Use SplitAlignerR](https://github.com/wujiaqi06/SplitAlignerR#installation).
 
 These instructions use the published **SplitAligner v2.0.0-rc.2 / Fast 0.2.0-rc.4** prerelease.
 
