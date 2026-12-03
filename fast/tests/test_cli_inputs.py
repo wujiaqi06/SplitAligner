@@ -47,7 +47,8 @@ class InputContract(unittest.TestCase):
         identity = json.dumps(gene_id, ensure_ascii=False) if gene_id is not None else "<unavailable>"
         self.assertIn(f'input "-", line {line}, gene {identity}: ', failure["error"])
         self.assertIn(cause, failure["error"])
-        self.assertEqual(result.stderr.decode("utf-8"),
+        # Native Windows text streams use CRLF; compare the same diagnostic text.
+        self.assertEqual(result.stderr.decode("utf-8").replace("\r\n", "\n"),
                          "SplitAlignerFast: " + failure["error"] + "\n")
         self.assertFalse((stage / "manifest.json").exists())
 
@@ -134,7 +135,8 @@ class InputContract(unittest.TestCase):
                     kind = "taxa" if truth else "gene-tree"
                     self.assertEqual(failure["status"], "FAILED")
                     self.assertEqual(failure["error"], f'No non-empty {kind} records found in input "-"')
-                    self.assertEqual(result.stderr.decode(), "SplitAlignerFast: " + failure["error"] + "\n")
+                    self.assertEqual(result.stderr.decode("utf-8").replace("\r\n", "\n"),
+                                     "SplitAlignerFast: " + failure["error"] + "\n")
                     self.assertFalse((stage / "manifest.json").exists())
 
     def test_truth_gene_with_no_retained_taxa_is_still_a_record(self):
