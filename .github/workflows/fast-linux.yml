@@ -5,12 +5,16 @@ on:
     branches: [main]
     tags: ['fast-v*', 'v2.*']
     paths:
+      - 'Makefile'
       - 'fast/**'
+      - 'tests/build_entry/**'
       - 'tests/raw_state_contract/**'
       - '.github/workflows/fast-linux.yml'
   pull_request:
     paths:
+      - 'Makefile'
       - 'fast/**'
+      - 'tests/build_entry/**'
       - 'tests/raw_state_contract/**'
       - '.github/workflows/fast-linux.yml'
   workflow_dispatch:
@@ -40,25 +44,24 @@ jobs:
       - name: Install macOS dependencies
         if: runner.os == 'macOS'
         run: brew install cmake openssl@3
-      - name: Configure
+      - name: Build and test through the user entry point
         run: |
-          args=()
-          if [[ "$RUNNER_OS" == macOS ]]; then args+=("-DOPENSSL_ROOT_DIR=$(brew --prefix openssl@3)"); fi
-          cmake -S fast -B "$RUNNER_TEMP/saf-build" -DCMAKE_BUILD_TYPE=Release \
-            -DSAF_REQUIRE_PYTHON_TESTS=ON -DSAF_BUILD_COMMIT="$GITHUB_SHA" "${args[@]}"
-      - name: Build and test
-        run: |
-          cmake --build "$RUNNER_TEMP/saf-build" --parallel 2
-          ctest --test-dir "$RUNNER_TEMP/saf-build" --verbose --output-on-failure --no-tests=error
+          make
+          make test
+          make example
+          ./bin/splitalignerfast --reference examples/302mammal/input/speciesTree302.nwk --genes examples/302mammal/input/free_tree.examples.nwk --gene-format prefix-newick --role free --scope matrix --out readme-results
+          test -s readme-results/matrix.tsv
+          python3 tests/build_entry/test_build_entry.py
       - name: Test the local installation
         run: |
-          cmake --install "$RUNNER_TEMP/saf-build" --prefix "$RUNNER_TEMP/saf-install"
-          python3 fast/examples/quickstart.py "$RUNNER_TEMP/saf-install/bin/saf" "$RUNNER_TEMP/quartet-output"
+          cmake --install build-fast --prefix "$RUNNER_TEMP/saf-install"
+          python3 fast/examples/quickstart.py "$RUNNER_TEMP/saf-install/bin/splitalignerfast" "$RUNNER_TEMP/quartet-output"
+          python3 fast/tests/test_cli_names.py "$RUNNER_TEMP/saf-install/bin/splitalignerfast" "$RUNNER_TEMP/saf-install/bin/saf"
       - name: Compare Perl and Fast raw-state contracts
         env:
           LC_ALL: C
           PYTHONDONTWRITEBYTECODE: "1"
-        run: python3 tests/raw_state_contract/run.py --fast "$RUNNER_TEMP/saf-build/saf" --work-dir "$RUNNER_TEMP/raw-state-contract"
+        run: python3 tests/raw_state_contract/run.py --fast "$PWD/build-fast/splitalignerfast" --work-dir "$RUNNER_TEMP/raw-state-contract"
 
   windows:
     name: Windows x64 UCRT64 GCC
@@ -76,26 +79,24 @@ jobs:
           msystem: UCRT64
           update: true
           install: >-
+            make
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-openssl
             mingw-w64-ucrt-x86_64-python
-      - name: Configure native Windows tools
+      - name: Build and test through the user entry point
         run: |
           set -euo pipefail
           /ucrt64/bin/python.exe -c 'import os; assert os.name == "nt", "Native Windows Python required"'
-          cmake -S fast -B build-fast -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DOPENSSL_ROOT_DIR="$(cygpath -m /ucrt64)" \
-            -DPython3_EXECUTABLE="$(cygpath -m /ucrt64/bin/python.exe)" \
-            -DSAF_REQUIRE_PYTHON_TESTS=ON -DSAF_BUILD_COMMIT="$GITHUB_SHA"
-      - name: Build and test
-        run: |
-          set -euo pipefail
-          cmake --build build-fast --parallel 2
-          ctest --test-dir build-fast --verbose --output-on-failure --no-tests=error
+          make
+          make test
+          make example
+          ./bin/splitalignerfast --reference examples/302mammal/input/speciesTree302.nwk --genes examples/302mammal/input/free_tree.examples.nwk --gene-format prefix-newick --role free --scope matrix --out readme-results
+          test -s readme-results/matrix.tsv
       - name: Test the local installation
         run: |
           set -euo pipefail
           cmake --install build-fast --prefix "$PWD/install-fast"
-          /ucrt64/bin/python.exe fast/examples/quickstart.py "$PWD/install-fast/bin/saf.exe" "$PWD/quartet-output"
+          /ucrt64/bin/python.exe fast/examples/quickstart.py "$PWD/install-fast/bin/splitalignerfast.exe" "$PWD/quartet-output"
+          /ucrt64/bin/python.exe fast/tests/test_cli_names.py "$PWD/install-fast/bin/splitalignerfast.exe" "$PWD/install-fast/bin/saf.exe"

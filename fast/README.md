@@ -1,174 +1,197 @@
 # SplitAlignerFast
 
-**Make a gene-by-branch length table from your species tree and gene trees.**
+**One command turns your species tree and gene trees into a table: one row per gene, one column per branch of your species tree.**
 
-These instructions use **Fast 0.2.0-rc.4**, distributed with **SplitAligner v2.0.0-rc.2** (prerelease).
+Follow the three steps on this page in order, pasting each command block as written.
 
-## Run with SplitAlignerFast
+## 1. Install
 
-Use this route to make a branch-length table from a species tree and a set of gene trees. Start with the supplied data below, then replace the three paths to run your own data.
+Open the instructions for your computer below. Complete **only that box**. Keep the same terminal window open through steps 2 and 3.
 
-### 1. Install
+<details>
+<summary><strong>Mac with an Apple M-series chip (macOS 14.4 or later)</strong></summary>
 
-Choose the block for your computer. On **Mac**, press Command–Space, type `Terminal`, and press Return. On **Linux**, open the Terminal application. On **Windows**, use the MSYS2 UCRT64 terminal described below. Paste the whole block, then press Enter. Keep that terminal open through the example.
 
-**Mac with an Apple M-series chip, macOS 14.4 or later**
-
-This downloads a ready-to-run program. No compiler or R installation is needed.
+Open **Terminal** (press Command+Space, type Terminal, press Return). This downloads a ready-to-run program; nothing is compiled.
 
 ```sh
-mkdir splitaligner-fast
-cd splitaligner-fast
-curl -fL https://github.com/wujiaqi06/SplitAligner/releases/download/v2.0.0-rc.2/SplitAlignerFast-0.2.0-rc.4-macos-arm64.tar.gz -o fast.tar.gz
-tar -xzf fast.tar.gz
-SAF="$PWD/SplitAlignerFast-0.2.0-rc.4-macos-arm64/bin/saf"
-"$SAF" --version
+curl -fL https://github.com/wujiaqi06/SplitAligner/releases/download/v2.0.0-rc.3/SplitAlignerFast-0.2.0-rc.5-macos-arm64.tar.gz -o SplitAlignerFast.tar.gz
+tar -xzf SplitAlignerFast.tar.gz
+cd SplitAlignerFast-0.2.0-rc.5-macos-arm64
+./bin/splitalignerfast --version
 ```
 
-**Linux — Ubuntu or Debian**
+Installation is ready when the last command prints a line starting with `SplitAlignerFast 0.2.0-rc.5`.
 
-The first two commands install the build tools and require administrator access. If these tools are already installed, start at `mkdir splitaligner-fast`. On a shared server without `sudo` access, ask the administrator for a C++17 compiler, CMake 3.16 or later, and OpenSSL development files (1.1 or later), then start at that same line. The remaining commands install Fast in your working folder.
+</details>
+
+<details>
+<summary><strong>Linux (Ubuntu or Debian)</strong></summary>
+
+
+Open a terminal. The first two commands need administrator access. On a shared computer without it, ask your administrator for a C++17 compiler, CMake 3.16 or later, GNU make, and OpenSSL development files, then continue from the `curl` line.
 
 ```sh
 sudo apt-get update
-sudo apt-get install build-essential cmake libssl-dev curl
-mkdir splitaligner-fast
-cd splitaligner-fast
-curl -fL https://github.com/wujiaqi06/SplitAligner/releases/download/v2.0.0-rc.2/SplitAligner-2.0.0-rc.2-source.tar.gz -o source.tar.gz
-tar -xzf source.tar.gz
-cd SplitAligner-2.0.0-rc.2
-cmake -S fast -B build-fast -DCMAKE_BUILD_TYPE=Release
-cmake --build build-fast --target saf --parallel 2
-SAF="$PWD/build-fast/saf"
-"$SAF" --version
+sudo apt-get install -y build-essential cmake libssl-dev curl
 ```
 
-**Intel Mac, or Mac users building from source**
+Wait for installation to finish, then paste:
 
-Install the Xcode Command Line Tools with `xcode-select --install` and finish its installation window first. This route also needs [Homebrew](https://brew.sh/). Then run:
+```sh
+curl -fL https://github.com/wujiaqi06/SplitAligner/releases/download/v2.0.0-rc.3/SplitAligner-2.0.0-rc.3-source.tar.gz -o SplitAligner-source.tar.gz
+tar -xzf SplitAligner-source.tar.gz
+cd SplitAligner-2.0.0-rc.3
+make
+```
+
+The first build takes a few minutes. Installation is ready when you see `Fast is ready:` followed by the program path.
+
+</details>
+
+<details>
+<summary><strong>Mac with an Intel chip, or building from source on any Mac</strong></summary>
+
+
+Open **Terminal**. Run `xcode-select --install` and finish its installation window, install [Homebrew](https://brew.sh/), then:
 
 ```sh
 brew install cmake openssl@3
-mkdir splitaligner-fast
-cd splitaligner-fast
-curl -fL https://github.com/wujiaqi06/SplitAligner/releases/download/v2.0.0-rc.2/SplitAligner-2.0.0-rc.2-source.tar.gz -o source.tar.gz
-tar -xzf source.tar.gz
-cd SplitAligner-2.0.0-rc.2
-cmake -S fast -B build-fast -DCMAKE_BUILD_TYPE=Release -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
-cmake --build build-fast --target saf --parallel 2
-SAF="$PWD/build-fast/saf"
-"$SAF" --version
+curl -fL https://github.com/wujiaqi06/SplitAligner/releases/download/v2.0.0-rc.3/SplitAligner-2.0.0-rc.3-source.tar.gz -o SplitAligner-source.tar.gz
+tar -xzf SplitAligner-source.tar.gz
+cd SplitAligner-2.0.0-rc.3
+make
 ```
 
-**Windows x64**
+The first build takes a few minutes. Installation is ready when you see `Fast is ready:` followed by the program path.
 
-Install [MSYS2](https://www.msys2.org/), then open **MSYS2 UCRT64** from the Start menu. Paste the following into that terminal, not PowerShell or Command Prompt. Keep using UCRT64 when running Fast.
+</details>
+
+<details>
+<summary><strong>Windows</strong></summary>
+
+
+Install [MSYS2](https://www.msys2.org/), then open **MSYS2 UCRT64** from the Start menu. Paste commands into that terminal, not into PowerShell or Command Prompt, and keep using it for steps 2 and 3.
 
 ```sh
-pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-openssl curl
-mkdir splitaligner-fast
-cd splitaligner-fast
-curl -fL https://github.com/wujiaqi06/SplitAligner/releases/download/v2.0.0-rc.2/SplitAligner-2.0.0-rc.2-source.tar.gz -o source.tar.gz
-tar -xzf source.tar.gz
-cd SplitAligner-2.0.0-rc.2
-cmake -S fast -B build-fast -G Ninja -DCMAKE_BUILD_TYPE=Release -DOPENSSL_ROOT_DIR="$(cygpath -m /ucrt64)"
-cmake --build build-fast --target saf --parallel 2
-SAF="$PWD/build-fast/saf.exe"
-"$SAF" --version
+pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-openssl make curl
 ```
 
-Installation is ready when the last command prints `SplitAlignerFast 0.2.0-rc.4`. The variable `SAF` holds the program's full path. If you open a new terminal later, set `SAF` to that path again.
-
-### 2. Run the supplied example
-
-Paste this whole block into the same terminal. It downloads a species tree with 302 mammals and a small sample of **7 gene trees**, then runs Fast. It does not download the full gene dataset.
+Answer the package manager's questions and wait until it finishes. Then paste:
 
 ```sh
-mkdir mammal-example
-cd mammal-example
-curl -fL https://raw.githubusercontent.com/wujiaqi06/SplitAligner/v2.0.0-rc.2/examples/302mammal/input/speciesTree302.nwk -o species.nwk
-curl -fL https://raw.githubusercontent.com/wujiaqi06/SplitAligner/v2.0.0-rc.2/examples/302mammal/input/free_tree.examples.nwk -o genes.nwk
-
-"$SAF" --reference species.nwk --genes genes.nwk \
-  --gene-format prefix-newick --role free --scope matrix \
-  --out fast-results
-cut -f2,5 fast-results/genes.tsv
+curl -fL https://github.com/wujiaqi06/SplitAligner/releases/download/v2.0.0-rc.3/SplitAligner-2.0.0-rc.3-source.tar.gz -o SplitAligner-source.tar.gz
+tar -xzf SplitAligner-source.tar.gz
+cd SplitAligner-2.0.0-rc.3
+make
 ```
 
-The last command should show the seven gene names, each with status **`OK`**. The results are in **`mammal-example/fast-results/`**. The main file, **`matrix.tsv`**, has **7 gene rows and 601 branch columns**, plus a header row and a first column containing gene names. Open it as a tab-separated file in a spreadsheet program, or import it into R.
+The first build takes a few minutes. Installation is ready when you see `Fast is ready:` followed by the program path. On Windows the program file is `splitalignerfast.exe`; in the UCRT64 terminal you can write `./bin/splitalignerfast` without `.exe`, as on this page.
 
-| File in `fast-results/` | Use it for |
+</details>
+
+All routes leave you inside the program folder. To see where it is, run `pwd` and save the printed full path. To open this folder as a window, run `open .` on Mac or `explorer .` in Windows UCRT64; on Linux use the path printed by `pwd` in your file manager.
+
+If you return in a new terminal, type `cd`, a space, then that full path in double quotes, and press Enter. For example, if `pwd` printed `/home/alex/SplitAligner-2.0.0-rc.3`, use `cd "/home/alex/SplitAligner-2.0.0-rc.3"`. Use your saved path, not Alex's.
+
+## 2. Run the supplied example
+
+Stay in the folder from step 1. It already contains a published sample: a species tree with 302 mammals and 7 gene trees, in `examples/302mammal/input/`. Paste both lines:
+
+```sh
+./bin/splitalignerfast --reference examples/302mammal/input/speciesTree302.nwk --genes examples/302mammal/input/free_tree.examples.nwk --gene-format prefix-newick --role free --scope matrix --out my-first-results
+cut -f2,5 my-first-results/genes.tsv
+```
+
+The computation finishes in a few seconds. The second command lists the seven gene names, each marked `OK`.
+
+Your table is **`my-first-results/matrix.tsv`**: 7 gene rows and 601 branch columns, plus a header row and a first column of gene names. Open it as tab-separated text in a spreadsheet program, setting the first (gene-name) column to **Text**, or read it into R.
+
+`NA` means that branch could not be measured in that gene. It is not zero; leave it as `NA`.
+
+## 3. Run your own data
+
+You need two plain-text files:
+
+- **Your species tree:** one Newick tree.
+- **Your gene trees:** one gene per line, with a unique gene name immediately followed by its Newick tree, and no header line. Example line: `gene001(Human:0.1,Mouse:0.2,Dog:0.3);`
+
+Species names must match the species tree exactly. A gene may lack some species but needs at least two; it must not contain species absent from the species tree, or duplicate names. Keep the estimated branch lengths in your gene trees. Fast reads trees you have already estimated; it does not estimate trees from sequences. Trees are treated as unrooted.
+
+Copy your two files into the folder from step 1, using simple file names with no spaces (for example, `my_species.nwk`). Then paste the command below, replacing **only the three marked file/folder names** with your complete names, including the file ending. For example, replace all of `MY_SPECIES_TREE.nwk` with `species.tre`; `.nwk`, `.tre` and `.txt` endings all work. Do not change the options.
+
+```sh
+./bin/splitalignerfast --reference MY_SPECIES_TREE.nwk --genes MY_GENE_TREES.nwk --gene-format prefix-newick --role free --scope matrix --out MY_NEW_RESULTS
+```
+
+Use a new output folder name for every run. When the command finishes, open `matrix.tsv` inside your output folder. This table is the input for your downstream comparative analyses; those analyses are outside this program.
+
+<details>
+<summary>My gene trees have no gene names</summary>
+
+If your file contains exactly one unnamed Newick tree per nonempty line, this adds temporary names `gene1`, `gene2`, etc. Replace `my_trees.nwk` with your input file name; the new file is `my_gene_trees.nwk`. Keep the input and line order so the generated names remain traceable.
+
+```sh
+awk 'NF {print "gene" ++n $0}' my_trees.nwk > my_gene_trees.nwk
+```
+
+Use `my_gene_trees.nwk` after `--genes`. Keep your real gene names instead if you have them. Do not number separate free/fixed files independently for the paired Perl workflow; both sides need matching biological gene IDs.
+
+</details>
+
+<details>
+<summary>My gene trees are in separate files</summary>
+
+Put the files in a folder named `gene_trees` inside the working folder, one Newick tree in each `gene_id.nwk` file. Use unique names containing only letters, digits, `_`, `-`, or `.`. The folder must contain at least one `.nwk` file. Then run this single line and use `combined_genes.nwk` as your gene-tree file:
+
+```sh
+for tree in gene_trees/*.nwk; do printf '%s' "$(basename "$tree" .nwk)"; tr -d '\r\n' < "$tree"; printf '\n'; done > combined_genes.nwk
+```
+
+If your files end in `.treefile`, change `.nwk` to `.treefile` in **both places** in the command. Keep `combined_genes.nwk` outside `gene_trees`.
+
+</details>
+
+**Gene trees estimated under your species-tree topology?** Use the same command with `--role fixed` instead of `--role free`. This labels your input; it does not refit the trees.
+
+## If something goes wrong
+
+| What happened | What to do |
 |---|---|
-| **`matrix.tsv`** | Branch lengths: one gene per row, one original reference branch per column |
-| `raw_states.tsv` | The reason each original branch is present or unavailable |
-| `fusion_matrix.tsv` | Additional group values; this example has 100 group columns |
-| `support.tsv`, `support.nwk` | Branch Support as a table and an annotated tree |
-| `context.json` | The reference species and the branch definitions for the column IDs |
-| `manifest.json` | The program version, run settings, and input/output checksums |
+| `./bin/splitalignerfast: No such file or directory` | Check that you are inside the folder from step 1. Source-build users must finish `make` successfully; download users must finish extraction. |
+| A pasted command gives strange quote errors | The text passed through Word, which bends straight quotes into curly ones. Copy commands from this page directly, or edit them only in a plain-text editor (Notepad, or TextEdit in plain-text mode). |
+| `open: ...` | Check the file name's spelling and that the file is in the working folder. |
+| `unknown taxon: ...` | Compare that name in both files; capital letters and underscores must match exactly. |
+| `output already exists` | Choose a new name after `--out`. |
+| `invalid gene ID` | Each tree needs a gene name; see “My gene trees have no gene names” above. |
+| `invalid token order or duplicate length` | Check Newick syntax; unquoted spaces in species names can cause this. Use matching names such as `Homo_sapiens` in both inputs. |
+| An older guide mentions `saf` | `saf` is this program's former name; those commands still work. |
 
-`NA` is a missing value, **not zero**. Leave it as missing when importing the table. The main table and the group table are separate; you can use `matrix.tsv` on its own.
+<details>
+<summary>Other output files and options</summary>
 
-### 3. Run your own data
-
-Prepare two plain-text files:
-
-- **Reference tree:** one species tree in Newick format.
-- **Gene trees:** one gene per line, with a unique gene name immediately followed by its Newick tree, as in `genes.nwk` from the example. No header line.
-
-A gene-tree file looks like this; the names and trees are replaced by your own:
-
-```text
-gene001(Human:0.1,Mouse:0.2,Dog:0.3);
-gene002(Human:0.4,Mouse:0.5,Dog:0.6);
-```
-
-Species names must match the reference exactly. A gene may lack species, but must contain at least two distinct species; it must not contain extra species or duplicate tip names. Keep branch lengths in the gene trees if you want a length table. Fast reads trees you have already estimated; it does not estimate them from sequence alignments. It treats trees as unrooted.
-
-Change **only the three quoted paths** below, then paste the whole block into the terminal where `SAF` is set. Use a new output folder name for each run. On Windows UCRT64, write `C:/my_project/...` paths with forward slashes.
-
-```sh
-REFERENCE="/path/to/my_species_tree.nwk"
-GENES="/path/to/my_gene_trees.nwk"
-OUTPUT="/path/to/my_new_results"
-
-"$SAF" --reference "$REFERENCE" --genes "$GENES" \
-  --gene-format prefix-newick --role free --scope matrix \
-  --out "$OUTPUT"
-```
-
-Open **`matrix.tsv` in the output folder** when the command finishes. To omit the extra group table, add `--fusion-view off` to the command. The default produces that table too; no option is needed.
-
-**Already have one tree per file?** Put them in a folder called `gene_trees`, with one Newick tree in each `gene_id.nwk` file. Use unique filenames containing letters, numbers, `_`, `-`, or `.`. Run this from the folder containing `gene_trees`:
-
-```sh
-for tree in gene_trees/*.nwk; do
-    printf '%s' "$(basename "$tree" .nwk)"
-    tr -d '\r\n' < "$tree"
-    printf '\n'
-done > combined_genes.nwk
-```
-
-Set `GENES` to the full path of `combined_genes.nwk` and run the command above. Do not put `combined_genes.nwk` inside `gene_trees`.
-
-### Common questions
-
-| What happened? | What to do |
+| File | Contents |
 |---|---|
-| `saf` cannot be found | In the current terminal, set `SAF` to the full path of the installed `saf` (`saf.exe` on Windows). Keep the double quotes. |
-| The input file cannot be opened | Use its full path; check the filename and keep quotes around paths with spaces. |
-| A taxon is absent from the reference | Check its spelling in both files. Every gene-tree species must be in the reference. |
-| The output folder already exists | Choose a new `OUTPUT` path. Do not reuse the example's result directory. |
-| Can I use trees fitted to a fixed species topology? | Yes. Use the same command with `--role fixed` instead of `--role free`. This labels your input; it does not refit or change the trees. |
+| `matrix.tsv` | Original-branch length table; start here |
+| `fusion_matrix.tsv`, `fusion_cells.jsonl` | Extra group values and their sources |
+| `support.tsv`, `support.nwk` | Branch Support table and annotated tree |
+| `context.json`, `raw_states.tsv`, `genes.tsv` | Column definitions, per-gene branch states and processing status |
+| `manifest.json` | Version, settings and checksums; keep the full result folder |
 
-### Look up a branch column
+The sample has 100 extra group columns. To omit the group matrix, add `--fusion-view off` to your command. For direct observations only in that matrix, use `--fusion-view direct`; the default is `whole`. Detailed definitions are in the [output reference](docs/OUTPUT.md).
 
-Use this optional command when you need to identify columns such as `A0` or `A25`. It creates **`branch_columns.tsv`**, listing the species on each side of each branch. This step needs Python 3; Fast itself does not.
+Source-build users can run `make example` for a repeatable installation check or `make test` for developer tests (requires Python 3). Neither command is needed for the Mac binary download.
 
-Run it from `mammal-example`, or change the path in `RESULTS` to your own output folder. On Windows UCRT64, install Python with `pacman -S --needed mingw-w64-ucrt-x86_64-python` if needed.
+</details>
+
+<details>
+<summary>Look up a branch column (optional; requires Python 3)</summary>
+
+
+Use this when you need to know which branch a column such as `A0` or `A25` represents. It needs Python 3 (on Windows UCRT64, first run `pacman -S --needed mingw-w64-ucrt-x86_64-python`). Change `my-first-results` to your own output folder when needed:
 
 ```sh
-RESULTS="fast-results"
-python3 - "$RESULTS" <<'PY'
+python3 - my-first-results <<'PY'
 import csv, json, pathlib, sys
 folder = pathlib.Path(sys.argv[1])
 with (folder / "context.json").open(encoding="utf-8") as handle:
@@ -185,10 +208,10 @@ print(folder / "branch_columns.tsv")
 PY
 ```
 
-The command keeps any existing `branch_columns.tsv`; if you already made one, open that file instead of rerunning it.
+It writes `branch_columns.tsv`, listing the species on each side of every branch. If the file already exists, open it instead of rerunning.
 
-## Citation and license
+</details>
 
-Please cite Wu J. (2026), *SplitAligner: A Gene-Species Tree Reconciliation Framework Using Split-Based Branch Mapping*, [bioRxiv](https://doi.org/10.64898/2026.02.24.707838), and report the software version you used.
+## Citation
 
-SplitAligner and the Fast core are MIT licensed. The license files are included with the source; OpenSSL retains its own license.
+How to cite, the license, and acknowledgments are on the [main page](../README.md).

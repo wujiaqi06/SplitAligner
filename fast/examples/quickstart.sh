@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 if [ "$#" -ne 2 ]; then
-    echo "Usage: $0 PATH_TO_SAF NEW_OUTPUT_DIRECTORY" >&2
+    echo "Usage: $0 PATH_TO_SPLITALIGNERFAST NEW_OUTPUT_DIRECTORY" >&2
     exit 2
 fi
 example_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)

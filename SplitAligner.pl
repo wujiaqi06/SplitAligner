@@ -998,7 +998,7 @@ sub implementation_identity {
     }
     return {
         name                => 'SplitAligner',
-        candidate_version   => '2.0.0-rc.2',
+        candidate_version   => '2.0.0-rc.3',
         scientific_base_commit => '21e397ada04702330f4b90842197461e1108eb88',
         frozen_base_version => 'v1.2.0',
         frozen_base_commit  => '4337e2cb62ac24238246893e85e3d2a5a51c8a7a',

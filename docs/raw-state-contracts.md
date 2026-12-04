@@ -75,7 +75,7 @@ After building Fast, from the repository root:
 
 ```sh
 python3 tests/raw_state_contract/run.py \
-  --fast /path/to/saf \
+  --fast ./build-fast/splitalignerfast \
   --work-dir /path/to/new-state-contract-check
 ```
 

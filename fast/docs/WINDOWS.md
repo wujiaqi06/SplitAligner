@@ -52,8 +52,9 @@ The manifest records `"-"` as the stream name and hashes the actual bytes read.
 The Python adapter accepts an explicit `SAF_LIBRARY` pointing to the built DLL.
 Default discovery also checks the build directory and its Release/Debug folders.
 
-The two-quartet command-line example has a native Python entry point:
-`python examples/quickstart.py PATH_TO_SAF NEW_OUTPUT_DIRECTORY`. It uses the
+The two-quartet command-line example has a native Python entry point. From the repository root:
+`python fast/examples/quickstart.py PATH_TO_SPLITALIGNERFAST NEW_OUTPUT_DIRECTORY`.
+Replace `PATH_TO_SPLITALIGNERFAST` with the path to `splitalignerfast.exe`. It uses the
 same inputs and CLI options as `quickstart.sh`, which requires a POSIX shell.
 
 ## Acceptance boundary
