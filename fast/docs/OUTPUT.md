@@ -50,8 +50,8 @@ Each TSV row is one unrooted reference branch. For an internal branch, a gene is
 After running `make`, from the repository root, try the seven-tip example in two fresh output directories.
 
 ```sh
-./build-fast/splitalignerfast --reference fast/examples/support/reference.nwk --genes fast/examples/support/free.tsv --out support-free
-./build-fast/splitalignerfast --reference fast/examples/support/reference.nwk --genes fast/examples/support/fixed.tsv --role fixed --out support-fixed
+./bin/splitalignerfast --reference fast/examples/support/reference.nwk --genes fast/examples/support/free.tsv --out support-free
+./bin/splitalignerfast --reference fast/examples/support/reference.nwk --genes fast/examples/support/fixed.tsv --role fixed --out support-fixed
 cat support-free/support.nwk
 ```
 

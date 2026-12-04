@@ -17,7 +17,7 @@ cd SplitAligner-2.0.0-rc.3
 bash examples/run.sh toy
 ```
 
-The run takes a few seconds and ends with `Finalize mode completed successfully.` The Perl workflow is ready. Keep this terminal open and stay in this folder.
+The run takes a few seconds and ends with `Finalize mode completed successfully.` The Perl workflow is ready. Keep this terminal open and stay in this folder. Run `pwd` to see its full path; on Mac, `open .` opens it in Finder. Save that path. In a new terminal, use `cd` followed by the saved path in double quotes to return here.
 
 On Windows, skip the macOS/Linux blocks and use [Windows (PowerShell)](#windows-powershell) below.
 
@@ -38,7 +38,7 @@ perl ../SplitAligner.pl --mode finalize --free free.matrix_with_fuse.txt --fix f
 
 Each step takes seconds and the block ends with `Finalize mode completed successfully.` In this sample, 5 of the 7 genes occur in both input files, so the final paired tables in `my-results/` contain 5 genes and 601 branch columns.
 
-**Which file is the answer?** Open **`my-results/final.free.na_classified.txt`** as tab-separated text: branch lengths for the shared genes, with missing-value labels. Missing labels are not zeros; leave them as they are.
+**Which file is the answer?** Open **`my-results/final.free.na_classified.txt`** as tab-separated text, setting the first (gene-name) column to **Text**: branch lengths for the shared genes, with missing-value labels. Missing labels are not zeros; leave them as they are.
 
 | Also in the results folder | What it is for |
 |---|---|
@@ -58,9 +58,11 @@ You need three plain-text files:
 | Your free gene trees | One gene per line: unique gene name immediately followed by its Newick tree, no header |
 | Your fixed gene trees | The same genes estimated under the species-tree topology, same line format |
 
+**Unnamed trees:** restore each gene's ID from your upstream files before pairing. The same ID must refer to the same biological gene on both sides; do not number the two files independently by line order.
+
 Example line: `gene001((Human:0.01,Chimp:0.01):0.02,Mouse:0.03);` Species names must match the species tree exactly. For each paired gene the free and fixed trees must contain the same species. Supply estimated branch lengths; only genes present in both files enter the final paired tables.
 
-Copy your three files into the `SplitAligner-2.0.0-rc.3` folder with simple names containing no spaces. Then paste this block, replacing **only the four UPPERCASE names**; it is the same block as step 2 with the file names changed. Include the parentheses:
+Use your complete file names, including the ending: replace all of `MY_SPECIES_TREE.nwk` with `species.tre`, for example. Copy your three files into the `SplitAligner-2.0.0-rc.3` folder with simple names containing no spaces. Then paste this block, replacing the four marked file/folder names **everywhere they appear** (`MY_NEW_RESULTS` and `MY_SPECIES_TREE.nwk` each appear twice); it is the same block as step 2 with the file names changed. Include the parentheses:
 
 ```sh
 (
@@ -103,7 +105,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Finalization failed; read the message above.' 
 
 The results are in `C:/SA/SplitAligner-2.0.0-rc.3/my-results/`. The temporary-folder settings above apply to this PowerShell session only.
 
-**Your own data on Windows:** copy your three files into `C:/SA/SplitAligner-2.0.0-rc.3/`. Replace only the four UPPERCASE names below, using simple names without spaces. If you installed elsewhere, also change the first folder path and the Perl executable path.
+**Your own data on Windows:** copy your three files into `C:/SA/SplitAligner-2.0.0-rc.3/`. Replace the four marked file/folder names **everywhere they appear** (`MY_NEW_RESULTS` and `MY_SPECIES_TREE.nwk` each appear twice), using simple names without spaces. Use the complete file names, including their endings. If you installed elsewhere, also change the first folder path and the Perl executable path.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -128,10 +130,14 @@ Open `final.free.na_classified.txt` in your new results folder. Keep that full f
 
 | What happened | What to do |
 |---|---|
-| Perl cannot find `SplitAligner.pl` | Start in the extracted program folder and paste the whole block. It creates a results subfolder before calling `../SplitAligner.pl`. |
+| `Can't open perl script "../SplitAligner.pl"` | Start in the extracted program folder and paste the whole block. It creates a results subfolder before calling `../SplitAligner.pl`. |
 | A pasted command gives strange quote errors | The text passed through Word, which bends straight quotes into curly ones. Copy from this page directly, or edit only in a plain-text editor. |
-| A species name is reported as absent from the reference | Compare that name in both files; capital letters and underscores must match exactly. |
-| The results folder already exists | Choose a new folder name. |
+| `Unknown taxon ... is absent from the species tree` | Compare that name in both files; capital letters and underscores must match exactly. |
+| `File exists` | Choose a new results folder name; this also happens after a failed run. If installation stopped after creating `C:/SA`, keep it and resume at `Set-Location C:/SA`. |
+| `Cannot open input path` | Check the complete filename, including its ending, and the current folder. |
+| `Empty gene ID` | Add the matching biological gene IDs to both input files; see “Unnamed trees” above. |
+| `Retained taxa differ between FIX and FREE` | The named gene must have the same species in its two trees. |
+| `FIX does not display the restricted reference topology` | Check that the fixed input was estimated under the species-tree topology; do not substitute the free tree file. |
 
 ## Citation
 

@@ -90,7 +90,9 @@ The first build takes a few minutes. Installation is ready when you see `Fast is
 
 </details>
 
-All routes leave you inside the program folder. If you return in a new terminal, use `cd` to enter that folder again before running commands.
+All routes leave you inside the program folder. To see where it is, run `pwd` and save the printed full path. To open this folder as a window, run `open .` on Mac or `explorer .` in Windows UCRT64; on Linux use the path printed by `pwd` in your file manager.
+
+If you return in a new terminal, type `cd`, a space, then that full path in double quotes, and press Enter. For example, if `pwd` printed `/home/alex/SplitAligner-2.0.0-rc.3`, use `cd "/home/alex/SplitAligner-2.0.0-rc.3"`. Use your saved path, not Alex's.
 
 ## 2. Run the supplied example
 
@@ -103,7 +105,7 @@ cut -f2,5 my-first-results/genes.tsv
 
 The computation finishes in a few seconds. The second command lists the seven gene names, each marked `OK`.
 
-Your table is **`my-first-results/matrix.tsv`**: 7 gene rows and 601 branch columns, plus a header row and a first column of gene names. Open it as tab-separated text in a spreadsheet program, or read it into R.
+Your table is **`my-first-results/matrix.tsv`**: 7 gene rows and 601 branch columns, plus a header row and a first column of gene names. Open it as tab-separated text in a spreadsheet program, setting the first (gene-name) column to **Text**, or read it into R.
 
 `NA` means that branch could not be measured in that gene. It is not zero; leave it as `NA`.
 
@@ -116,13 +118,26 @@ You need two plain-text files:
 
 Species names must match the species tree exactly. A gene may lack some species but needs at least two; it must not contain species absent from the species tree, or duplicate names. Keep the estimated branch lengths in your gene trees. Fast reads trees you have already estimated; it does not estimate trees from sequences. Trees are treated as unrooted.
 
-Copy your two files into the folder from step 1, using simple file names with no spaces (for example, `my_species.nwk`). Then paste the command below, replacing **only the three UPPERCASE names**. Do not change anything else.
+Copy your two files into the folder from step 1, using simple file names with no spaces (for example, `my_species.nwk`). Then paste the command below, replacing **only the three marked file/folder names** with your complete names, including the file ending. For example, replace all of `MY_SPECIES_TREE.nwk` with `species.tre`; `.nwk`, `.tre` and `.txt` endings all work. Do not change the options.
 
 ```sh
 ./bin/splitalignerfast --reference MY_SPECIES_TREE.nwk --genes MY_GENE_TREES.nwk --gene-format prefix-newick --role free --scope matrix --out MY_NEW_RESULTS
 ```
 
 Use a new output folder name for every run. When the command finishes, open `matrix.tsv` inside your output folder. This table is the input for your downstream comparative analyses; those analyses are outside this program.
+
+<details>
+<summary>My gene trees have no gene names</summary>
+
+If your file contains exactly one unnamed Newick tree per nonempty line, this adds temporary names `gene1`, `gene2`, etc. Replace `my_trees.nwk` with your input file name; the new file is `my_gene_trees.nwk`. Keep the input and line order so the generated names remain traceable.
+
+```sh
+awk 'NF {print "gene" ++n $0}' my_trees.nwk > my_gene_trees.nwk
+```
+
+Use `my_gene_trees.nwk` after `--genes`. Keep your real gene names instead if you have them. Do not number separate free/fixed files independently for the paired Perl workflow; both sides need matching biological gene IDs.
+
+</details>
 
 <details>
 <summary>My gene trees are in separate files</summary>
@@ -133,7 +148,7 @@ Put the files in a folder named `gene_trees` inside the working folder, one Newi
 for tree in gene_trees/*.nwk; do printf '%s' "$(basename "$tree" .nwk)"; tr -d '\r\n' < "$tree"; printf '\n'; done > combined_genes.nwk
 ```
 
-Keep `combined_genes.nwk` outside `gene_trees`.
+If your files end in `.treefile`, change `.nwk` to `.treefile` in **both places** in the command. Keep `combined_genes.nwk` outside `gene_trees`.
 
 </details>
 
@@ -145,12 +160,12 @@ Keep `combined_genes.nwk` outside `gene_trees`.
 |---|---|
 | `./bin/splitalignerfast: No such file or directory` | Check that you are inside the folder from step 1. Source-build users must finish `make` successfully; download users must finish extraction. |
 | A pasted command gives strange quote errors | The text passed through Word, which bends straight quotes into curly ones. Copy commands from this page directly, or edit them only in a plain-text editor (Notepad, or TextEdit in plain-text mode). |
-| An input file cannot be opened | Check the file name's spelling and that the file is in the working folder. |
-| A species name is reported as absent from the reference | Compare that name in both files; capital letters and underscores must match exactly. |
-| The output folder already exists | Choose a new name after `--out`. |
+| `open: ...` | Check the file name's spelling and that the file is in the working folder. |
+| `unknown taxon: ...` | Compare that name in both files; capital letters and underscores must match exactly. |
+| `output already exists` | Choose a new name after `--out`. |
+| `invalid gene ID` | Each tree needs a gene name; see “My gene trees have no gene names” above. |
+| `invalid token order or duplicate length` | Check Newick syntax; unquoted spaces in species names can cause this. Use matching names such as `Homo_sapiens` in both inputs. |
 | An older guide mentions `saf` | `saf` is this program's former name; those commands still work. |
-
-For all options, run `./bin/splitalignerfast --help`.
 
 <details>
 <summary>Other output files and options</summary>
@@ -160,7 +175,7 @@ For all options, run `./bin/splitalignerfast --help`.
 | `matrix.tsv` | Original-branch length table; start here |
 | `fusion_matrix.tsv`, `fusion_cells.jsonl` | Extra group values and their sources |
 | `support.tsv`, `support.nwk` | Branch Support table and annotated tree |
-| `context.json`, `raw_states.tsv` | Column definitions and per-gene branch states |
+| `context.json`, `raw_states.tsv`, `genes.tsv` | Column definitions, per-gene branch states and processing status |
 | `manifest.json` | Version, settings and checksums; keep the full result folder |
 
 The sample has 100 extra group columns. To omit the group matrix, add `--fusion-view off` to your command. For direct observations only in that matrix, use `--fusion-view direct`; the default is `whole`. Detailed definitions are in the [output reference](docs/OUTPUT.md).
