@@ -1,3 +1,9 @@
+# SplitAlignerFast 0.2.0-rc.5
+
+The command is now `splitalignerfast` (`splitalignerfast.exe` on Windows); `saf` remains available for existing scripts. From the source folder, `make` builds the Release executable and places both commands in `bin/`. The Mac download uses the same `bin/` layout and includes the real seven-gene mammal sample.
+
+The short project homepage links to separate Fast and Perl copy-and-run guides. No branch mapping, numeric construction, output schema or C ABI behavior has changed.
+
 # SplitAlignerFast 0.2.0-rc.4
 
 `--gene-format prefix-newick` now removes surrounding ASCII whitespace from gene IDs, matching the usual Perl prefix input convention. This intentionally changes the earlier Fast prefix contract that retained those spaces. Interior spaces and UTF-8 characters are retained; TSV IDs still retain their exact bytes. IDs that become empty or duplicate after prefix trimming are rejected. Empty or all-blank gene and truth-taxa inputs now fail before an output directory is published. A truth record containing a valid gene ID and no retained taxa remains valid.

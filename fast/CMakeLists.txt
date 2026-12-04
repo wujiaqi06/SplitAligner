@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.16)
 project(SplitAlignerFast VERSION 0.2.0 LANGUAGES C CXX)
+# Source builds should be optimized without asking first-time users for flags.
+# An explicit Debug build or a multi-configuration generator remains supported.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+ set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
 set(SAF_BUILD_COMMIT "unknown" CACHE STRING "Verified source revision to record in CLI manifests")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,12 +56,20 @@ add_executable(c_smoke tests/native_c_smoke.c)
 target_link_libraries(c_smoke PRIVATE saf_shared)
 set_target_properties(c_smoke PROPERTIES LINKER_LANGUAGE CXX)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/cli.cpp")
- add_executable(saf src/cli.cpp)
- target_link_libraries(saf PRIVATE saf_static OpenSSL::Crypto)
- target_compile_definitions(saf PRIVATE SAF_BUILD_COMMIT="${SAF_BUILD_COMMIT}")
- if(MINGW)
-  target_link_options(saf PRIVATE -municode)
- endif()
+ # Compile the CLI once. CMake owns both executable names, including incremental
+ # rebuilds, configuration-specific paths, installation, RPATH and clean rules.
+ add_library(saf_cli OBJECT src/cli.cpp)
+ target_link_libraries(saf_cli PRIVATE saf_static OpenSSL::Crypto)
+ target_compile_definitions(saf_cli PRIVATE SAF_BUILD_COMMIT="${SAF_BUILD_COMMIT}")
+ foreach(cli splitalignerfast saf)
+  add_executable(${cli} $<TARGET_OBJECTS:saf_cli>)
+  target_link_libraries(${cli} PRIVATE saf_static OpenSSL::Crypto)
+  if(MINGW)
+   target_link_options(${cli} PRIVATE -municode)
+  endif()
+ endforeach()
+ # Building the public entry point also supplies the legacy saf command.
+ add_dependencies(splitalignerfast saf)
 endif()
 enable_testing()
 add_test(NAME native COMMAND native_tests)
@@ -70,7 +83,7 @@ add_executable(memory_benchmark tests/memory_benchmark.cpp)
 target_link_libraries(memory_benchmark PRIVATE saf_shared)
 
 include(GNUInstallDirs)
-install(TARGETS saf saf_shared saf_static
+install(TARGETS splitalignerfast saf saf_shared saf_static
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
@@ -94,15 +107,18 @@ if(Python3_Interpreter_FOUND)
            COMMAND ${CMAKE_COMMAND} -E env SAF_LIBRARY=$<TARGET_FILE:saf_shared>
                    PYTHONDONTWRITEBYTECODE=1 ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_binding.py)
   add_test(NAME cli_layered_groups
-           COMMAND ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_layered_groups.py $<TARGET_FILE:saf>)
+           COMMAND ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_layered_groups.py $<TARGET_FILE:splitalignerfast>)
   add_test(NAME cli_inputs
-           COMMAND ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli_inputs.py $<TARGET_FILE:saf>)
+           COMMAND ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli_inputs.py $<TARGET_FILE:splitalignerfast>)
   add_test(NAME cli_support_tree
-           COMMAND ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_support_tree.py $<TARGET_FILE:saf>)
+           COMMAND ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_support_tree.py $<TARGET_FILE:splitalignerfast>)
   add_test(NAME cli_fusion_matrix
-           COMMAND ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_fusion_matrix.py $<TARGET_FILE:saf>)
+           COMMAND ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_fusion_matrix.py $<TARGET_FILE:splitalignerfast>)
   add_test(NAME cli_quartet
-           COMMAND ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_quartet_example.py $<TARGET_FILE:saf>)
+           COMMAND ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_quartet_example.py $<TARGET_FILE:splitalignerfast>)
   add_test(NAME cli_windows_port
-           COMMAND ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_windows_port.py $<TARGET_FILE:saf>)
+           COMMAND ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_windows_port.py $<TARGET_FILE:splitalignerfast>)
+  add_test(NAME cli_names
+           COMMAND ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_cli_names.py
+                   $<TARGET_FILE:splitalignerfast> $<TARGET_FILE:saf>)
 endif()

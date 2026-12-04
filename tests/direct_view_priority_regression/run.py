@@ -2,7 +2,7 @@
 """Check direct-view priority in Perl and optionally a native Linux Fast CLI.
 
 From the repository root:
-  python3 tests/direct_view_priority_regression/run.py --fast-cli fast/build/saf
+  python3 tests/direct_view_priority_regression/run.py --fast-cli ./build-fast/splitalignerfast
 An optional --r-evidence CSV from the corresponding R fixture is compared too.
 """
 import argparse

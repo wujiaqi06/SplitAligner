@@ -3,3 +3,7 @@ __MACOSX/
 __pycache__/
 *.pyc
 examples/*/run/
+/build-fast/
+/examples/fast-runs/
+/bin/
+/.splitaligner-build.lock/

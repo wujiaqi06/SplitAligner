@@ -49,7 +49,7 @@ try {
     }
     Run-Logged -Program $pythonPath -Arguments @("--version") -Log "python-version.log"
     $configure = @("-S",$source,"-B",$build,"-G",$Generator,"-DCMAKE_BUILD_TYPE=Release",
-        "-DSAF_BUILD_COMMIT=fast-v0.2.0-rc.4","-DSAF_REQUIRE_PYTHON_TESTS=ON","-DPython3_EXECUTABLE=$pythonPath")
+        "-DSAF_BUILD_COMMIT=unknown","-DSAF_REQUIRE_PYTHON_TESTS=ON","-DPython3_EXECUTABLE=$pythonPath")
     if ($Generator -like "Visual Studio*") { $configure += @("-A","x64") }
     if ($OpenSSLRoot) {
         $configure += "-DOPENSSL_ROOT_DIR=$OpenSSLRoot"
@@ -74,14 +74,16 @@ try {
     $testList | Set-Content -LiteralPath (Join-Path $resultsPath "TESTS.json") -Encoding UTF8
     $names = (($testList | Out-String | ConvertFrom-Json).tests | ForEach-Object { $_.name })
     foreach ($required in @("native","collision","c_abi","platform","python_binding","cli_layered_groups",
-        "cli_inputs","cli_support_tree","cli_fusion_matrix","cli_quartet","cli_windows_port")) {
+        "cli_inputs","cli_support_tree","cli_fusion_matrix","cli_quartet","cli_windows_port","cli_names")) {
         if ($names -notcontains $required) { throw "Required test is missing: $required" }
     }
     Run-Logged -Program $ctest -Arguments @("--test-dir",$build,"-C","Release","--no-tests=error","--verbose","--output-on-failure") -Log "ctest.log"
     $install = Join-Path $resultsPath "install"
     Run-Logged -Program $cmake -Arguments @("--install",$build,"--config","Release","--prefix",$install) -Log "install.log"
-    $installedCLI = Join-Path $install "bin/saf.exe"
+    $installedCLI = Join-Path $install "bin/splitalignerfast.exe"
+    $legacyCLI = Join-Path $install "bin/saf.exe"
     Run-Logged -Program $installedCLI -Arguments @("--version") -Log "installed-version.log"
+    Run-Logged -Program $pythonPath -Arguments @("-I","-B",(Join-Path $source "tests/test_cli_names.py"),$installedCLI,$legacyCLI) -Log "installed-names.log"
     Run-Logged -Program $pythonPath -Arguments @("-I","-B",(Join-Path $source "tests/test_windows_port.py"),$installedCLI) -Log "installed-cli.log"
     $installedDLL = Join-Path $install "bin/splitaligner_fast.dll"
     if (-not (Test-Path -LiteralPath $installedDLL)) { $installedDLL = Join-Path $install "bin/libsplitaligner_fast.dll" }

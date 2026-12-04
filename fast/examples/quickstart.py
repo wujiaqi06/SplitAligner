@@ -6,7 +6,7 @@ import sys
 
 def main():
     if len(sys.argv) != 3:
-        print("Usage: quickstart.py PATH_TO_SAF NEW_OUTPUT_DIRECTORY", file=sys.stderr)
+        print("Usage: quickstart.py PATH_TO_SPLITALIGNERFAST NEW_OUTPUT_DIRECTORY", file=sys.stderr)
         return 2
     example_dir = Path(__file__).resolve().parent
     return subprocess.call([

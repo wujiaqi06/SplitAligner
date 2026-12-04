@@ -47,11 +47,11 @@ Each TSV row is one unrooted reference branch. For an internal branch, a gene is
 
 `support.nwk` uses the `support_percent` column as its internal node labels. Zero recoveries among eligible genes gives the label `0`. When `n_dec` is zero, the table records `NA` and the tree leaves that branch unlabeled. The renderer uses the source nodes of the unrooted axis recorded in `context.json`. If a binary display root divides an internal branch, its two halves show the same percentage from a single TSV row. Tips retain their names and the root has no support label. Numeric reference lengths retain their original spelling. The new tree omits missing-length markers, old internal labels and comments. The input annotations remain available in `context.json`.
 
-From the `fast/` directory, try the seven-tip example in two fresh output directories.
+After running `make`, from the repository root, try the seven-tip example in two fresh output directories.
 
 ```sh
-build/saf --reference examples/support/reference.nwk --genes examples/support/free.tsv --out support-free
-build/saf --reference examples/support/reference.nwk --genes examples/support/fixed.tsv --role fixed --out support-fixed
+./build-fast/splitalignerfast --reference fast/examples/support/reference.nwk --genes fast/examples/support/free.tsv --out support-free
+./build-fast/splitalignerfast --reference fast/examples/support/reference.nwk --genes fast/examples/support/fixed.tsv --role fixed --out support-fixed
 cat support-free/support.nwk
 ```
 
@@ -68,5 +68,7 @@ By default, full and support scopes write `unmatched.jsonl` and `unmatched.index
 A successful output directory contains `manifest.json` with each data file's SHA-256 and size. For inputs the digest and size cover the exact bytes read, including the optional UTF-8 BOM, empty lines, CRLF and any final newline. Inputs can be regular files, FIFOs or `/dev/stdin`. When a Linux input pathname is not valid UTF-8, the display path uses replacement characters and the optional `path_bytes_hex` field preserves every original byte of its absolute path. JSON strings escape U+2028 and U+2029. Read TSVs using LF as the record delimiter.
 
 `binary_sha256` identifies the executable. Linux reads its procfs executable handle; macOS resolves the running executable path and captures its digest before reading tree inputs. `build_commit` defaults to `unknown`. To record the source revision of a clean checkout, configure a fresh build with `-DSAF_BUILD_COMMIT="$(git rev-parse HEAD)"`. A modified checkout must use an identity that also identifies the modifications, not the unchanged base commit alone.
+
+The `splitalignerfast` and compatibility `saf` executables are built from the same CLI object but can have different binary hashes. Each manifest records the hash of the executable actually used; verify it against that executable's checksum, not the other command name's checksum.
 
 Choose a new output directory under an existing parent. The CLI publishes the complete directory with atomic no-replace rename: `renameat2` on Linux and `renamex_np` with `RENAME_EXCL` on macOS. A filesystem that cannot do this reports the error and the staging path; it does not fall back to an overwriting rename. On a processing or publication error, the sibling staging directory can contain `FAILED.json`; partial data there are diagnostic. For I/O fault testing, `--inject-io-failure read|write|close` deliberately fails the run.
